@@ -16,7 +16,7 @@ namespace Ti::Common
         CameraExemple() = delete;
         virtual ~CameraExemple() = default;
 
-        CameraExemple(std::string name);
+        CameraExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable = {});
 
         virtual void onUpdate();
 

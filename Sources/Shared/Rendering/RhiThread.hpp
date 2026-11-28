@@ -18,7 +18,8 @@ namespace Ti::Rendering
     class RhiThread
     {
     public:
-        RhiThread(TiRHI::WindowHandle windowHandle, uint32_t width, uint32_t height);
+        RhiThread(TiRHI::WindowHandle windowHandle, uint32_t width, uint32_t height,
+                  std::vector<TiRHI::Adapter::Features> featuresToEnable = {});
         ~RhiThread();
 
         TiRHI::RHI& getRHI()

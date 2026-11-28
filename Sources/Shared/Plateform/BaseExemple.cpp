@@ -8,11 +8,11 @@ namespace Ti::Plateform
     {
     }
 
-    BaseExemple::BaseExemple(std::string name)
+    BaseExemple::BaseExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable)
         : App(std::move(name))
         , m_window(static_cast<int>(WindowWidthBaseSize), static_cast<int>(WindowHeightBaseSize), getName().data())
         , m_rhiThread(m_window.getWindowHandle(), static_cast<uint32_t>(m_window.getWidth()),
-                      static_cast<uint32_t>(m_window.getHeight()))
+                      static_cast<uint32_t>(m_window.getHeight()), featuresToEnable)
     {
         if (!m_imguiIntegration.build(getDevice(), getWindow(), getSwapChain()))
             TI_LOG_ERROR(Core, "Failed to Init Imgui");

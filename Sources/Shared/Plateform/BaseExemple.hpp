@@ -24,7 +24,7 @@ namespace Ti::Plateform
         BaseExemple() = delete;
         ~BaseExemple();
 
-        BaseExemple(std::string name);
+        BaseExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable = {});
 
         void run();
 

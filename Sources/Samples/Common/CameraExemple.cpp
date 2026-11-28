@@ -7,8 +7,8 @@
 namespace Ti::Common
 {
 
-    CameraExemple::CameraExemple(std::string name)
-        : Ti::Common::Exemple(std::move(name))
+    CameraExemple::CameraExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable)
+        : Ti::Common::Exemple(std::move(name), std::move(featuresToEnable))
         , m_samplerNearestRepeat(getDevice())
         , m_samplerNearestClamp(getDevice())
         , m_sceneViewTexture(getDevice())

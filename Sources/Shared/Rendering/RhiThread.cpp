@@ -32,7 +32,8 @@ namespace Ti::Rendering
         }
     }
 
-    RhiThread::RhiThread(TiRHI::WindowHandle windowHandle, uint32_t width, uint32_t height)
+    RhiThread::RhiThread(TiRHI::WindowHandle windowHandle, uint32_t width, uint32_t height,
+                         std::vector<TiRHI::Adapter::Features> featuresToEnable)
         : m_rhi(
               []() -> TiRHI::RhiCreate
               {
@@ -56,6 +57,7 @@ namespace Ti::Rendering
 
         // clang-format off
         m_device.setName("My Device")
+                .setFeaturesEnable(featuresToEnable)
                 .build(m_surface, m_rhi.getAdapters());
         TI_LOG_INFO(Core, "Device Choosen : {}",  m_device.getSourceAdapter(m_rhi).getName());
         // clang-format

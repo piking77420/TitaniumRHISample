@@ -51,7 +51,7 @@ public:
     virtual ~DrawIndirect() = default;
 
     DrawIndirect(std::string name)
-        : Ti::Common::CameraExemple(std::move(name))
+        : Ti::Common::CameraExemple(std::move(name), {TiRHI::Adapter::Features::DrawIndirect})
         , m_indirectDrawBuffer(getDevice())
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
@@ -163,13 +163,23 @@ protected:
         ImGui::Begin(std::string(getName()).c_str());
 
         // Draw Method
-        constexpr const char* drawMethods[] = {"CPU", "CPU Indirect", "GPU Indirect"};
-        int currentMethod = static_cast<int>(m_drawDriveMethod);
-        if (ImGui::Combo("Draw Method", &currentMethod, drawMethods, IM_ARRAYSIZE(drawMethods)))
+        const auto features = getRhiThread().getDevice().getFeaturesEnable();
+        const bool isSupported = std::ranges::find(features, TiRHI::Adapter::Features::DrawIndirect) != features.end();
+        if (isSupported)
         {
-            m_drawDriveMethod = static_cast<DrawDriveMethod>(currentMethod);
+            constexpr const char* drawMethods[] = {"CPU", "CPU Indirect", "GPU Indirect"};
+            int currentMethod = static_cast<int>(m_drawDriveMethod);
+
+            if (ImGui::Combo("Draw Method", &currentMethod, drawMethods, IM_ARRAYSIZE(drawMethods)))
+            {
+                m_drawDriveMethod = static_cast<DrawDriveMethod>(currentMethod);
+            }
+            ImGui::Separator();
         }
-        ImGui::Separator();
+        else
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "Draw Indirect is not supported.");
+        }
 
         // Mesh transform
         ImGui::DragFloat3("Position", reinterpret_cast<float*>(&m_meshPosition));
