@@ -52,6 +52,7 @@ public:
 
     DrawIndirect(std::string name)
         : Ti::Common::CameraExemple(std::move(name))
+        , m_indirectDrawBuffer(getDevice())
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
@@ -77,6 +78,8 @@ protected:
         CpuIndirect,
         GpuIndirect,
     } m_drawDriveMethod = DrawDriveMethod::Cpu;
+
+    TiRHI::Buffer m_indirectDrawBuffer;
 
     std::optional<std::future<Ti::Assets::AssetPtr<Ti::Assets::StaticMesh>>> m_meshToLoad;
 
@@ -116,6 +119,44 @@ protected:
             m_meshToLoad->wait_for(0ms) == std::future_status::ready)
         {
             m_staticMesh = m_meshToLoad->get();
+
+            auto& meshSection = m_staticMesh->getSections();
+            // clang-format off
+            if (!m_indirectDrawBuffer
+                .setName(std::format("Indirect Draw Buffer {}", m_staticMesh->getName()))
+                .setSize(sizeof(TiRHI::DrawIndexedIndirectCommand) * meshSection.size())
+                .setMemoryType(TiRHI::BufferMemoryType::Default)
+                .setUpdateMode(TiRHI::BufferUpdateMode::Static)
+                .setUsage(TiRHI::BufferUsage::CopyDestination | TiRHI::BufferUsage::Indirect)
+                .build())
+            {
+                TI_LOG_ERROR(Rendering, "Faile to build {}", m_indirectDrawBuffer.getName());
+            }
+
+            std::vector<TiRHI::DrawIndexedIndirectCommand> drawIndirects;
+            drawIndirects.reserve(meshSection.size());
+
+            for (size_t i = 0; i < meshSection.size(); i++)
+		    {
+			    TiRHI::DrawIndexedIndirectCommand& drawIndirect = drawIndirects.emplace_back();
+                 drawIndirect = TiRHI::DrawIndexedIndirectCommand{
+                      .indexCount = meshSection[i].indexCount,
+                      .instanceCount = 1,
+                      .firstIndex = meshSection[i].firstIndex,
+                      .vertexOffset = meshSection[i].vertexOffset,
+                      .firstInstance = 0,
+                 };
+		    }
+            m_drawIndirectCount = static_cast<uint32_t>(drawIndirects.size());
+
+            getRhiThread().pushOnRecordCommand([&buffer = m_indirectDrawBuffer ,drawIndirects = std::move(drawIndirects)](TiRHI::Device&, TiRHI::CommandList& cmd)
+                {
+                    cmd.transitionResource(buffer, TiRHI::ResourceState::CopyDestination);
+                    cmd.uploadBuffer(buffer, 0, std::as_bytes(std::span(drawIndirects)));
+                    cmd.transitionResource(buffer, TiRHI::ResourceState::IndirectArgument);
+                });
+
+            // clang-format on
             m_meshToLoad.reset();
         }
 
@@ -211,7 +252,23 @@ protected:
                 }
                 break;
                 case DrawIndirect::DrawDriveMethod::CpuIndirect:
-                    break;
+                {
+                    if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = m_staticMesh->getStaticMesh())
+                    {
+                        if (std::optional<Ti::Rendering::StaticMesh::DrawCommand> drawCommand =
+                                renderStaticMesh->toDrawCommand())
+                        {
+                            cmd.bindPipeline(m_meshPipeline);
+                            cmd.bindDescriptorSet(m_meshSet, 0);
+                            cmd.bindVertexBuffer(0, 0, *drawCommand->vertexBuffer);
+                            cmd.bindIndexBuffer(*drawCommand->indexBuffer, 0, drawCommand->indexType);
+
+                            cmd.drawIndexedIndirect(m_indirectDrawBuffer, 0ull, m_drawIndirectCount,
+                                                    sizeof(TiRHI::DrawIndexedIndirectCommand));
+                        }
+                    }
+                }
+                break;
                 case DrawIndirect::DrawDriveMethod::GpuIndirect:
                     break;
                 default:
@@ -296,6 +353,7 @@ protected:
             [this, size = image.getTotalSize(), data = std::move(image).acquireData()](TiRHI::Device& device,
                                                                                        TiRHI::CommandList& command)
             {
+                command.transitionResource(m_texture, TiRHI::ResourceState::CopyDestination);
                 command.upload2d(m_texture, std::as_bytes(std::span(data.get(), size)));
                 command.transitionResource(m_texture, TiRHI::ResourceState::ShaderResource);
             });

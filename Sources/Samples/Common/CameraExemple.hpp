@@ -39,6 +39,8 @@ namespace Ti::Common
 
         TiRHI::GraphicPipeline m_drawTextureToScreenTriangle;
 
+        uint32_t m_drawIndirectCount = 0;
+
         void setupSampler();
 
         void setupSceneView();
