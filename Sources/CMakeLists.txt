@@ -51,6 +51,7 @@ add_subdirectory(Samples/TriangleTexture)
 add_subdirectory(Samples/TriangleTexturePushConstant)
 add_subdirectory(Samples/CubeRotated)
 add_subdirectory(Samples/DrawIndirect)
+add_subdirectory(Samples/TriangleCompute)
 
 
 foreach(target IN LISTS EXECUTABLE_NAMES)
