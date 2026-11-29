@@ -14,17 +14,24 @@ namespace Ti::Rendering
 
 namespace Ti::Assets
 {
-    class Texture
+    class Texture : public Asset
     {
     public:
-        Texture() = default;
         ~Texture() = default;
-        explicit Texture(AssetStrongRef<const Image> image);
+        explicit Texture() = default;
 
         const AssetWeakRef<const Image>& getImage() const noexcept
         {
             return m_image;
         }
+
+        Texture& setImage(AssetWeakRef<const Image> image)
+        {
+            m_image = image;
+            return *this;
+        }
+
+        bool build();
 
     private:
         AssetWeakRef<const Image> m_image;

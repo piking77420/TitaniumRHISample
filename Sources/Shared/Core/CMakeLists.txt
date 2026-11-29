@@ -12,6 +12,8 @@ set(SOURCES
     Path.hpp
     Thread.cpp
     Thread.hpp
+    UUID.cpp
+    UUID.hpp
 )
 
 add_library(Core STATIC ${SOURCES})

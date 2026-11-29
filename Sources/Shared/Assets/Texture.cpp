@@ -4,8 +4,10 @@
 
 namespace Ti::Assets
 {
-    Texture::Texture(AssetStrongRef<const Image> image)
-        : m_image(std::move(image))
+
+    bool Texture::build()
     {
+        return true;
     }
+
 } // namespace Ti::Assets
