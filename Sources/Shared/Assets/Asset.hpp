@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <filesystem>
 
 namespace Ti::Assets
 {
@@ -13,7 +14,13 @@ namespace Ti::Assets
         Asset();
         virtual ~Asset();
         Asset(std::string name)
-            : m_name(name)
+            : m_name(std::move(name))
+        {
+        }
+
+        Asset(std::string name, std::filesystem::path path)
+            : m_name(std::move(name))
+            , m_path(std::move(path))
         {
         }
 
@@ -22,8 +29,21 @@ namespace Ti::Assets
             return m_name;
         }
 
+        const std::filesystem::path& getPath() const
+        {
+            return m_path;
+        }
+
+        operator bool() const
+        {
+            return !m_name.empty() && !m_path.empty();
+        }
+
     private:
         std::string m_name;
+
+        // when packaging it should be a path
+        std::filesystem::path m_path;
     };
 
 } // namespace Ti::Assets

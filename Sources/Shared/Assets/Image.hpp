@@ -16,53 +16,23 @@ namespace Ti::Assets
         virtual ~Image();
         Image(const std::filesystem::path& path);
 
-        operator bool() const
+        struct ImageLoaded
         {
-            return m_data.get() != nullptr;
-        }
+            size_t width = 0;
 
-        const std::byte* getData() const noexcept
-        {
-            return m_data.get();
-        }
+            size_t height = 0;
 
-        std::unique_ptr<std::byte[]> acquireData() && noexcept
-        {
-            m_width = 0;
-            m_height = 0;
-            m_totalSize = 0;
-            m_channel = 0;
+            size_t totalSize = 0;
 
-            return std::move(m_data);
-        }
+            size_t channel = 0;
 
-        size_t getTotalSize() const
-        {
-            return m_totalSize;
-        }
-        size_t getChannel() const
-        {
-            return m_channel;
-        }
-        size_t getWidth() const
-        {
-            return m_width;
-        }
-        size_t getHeight() const
-        {
-            return m_height;
-        }
+            std::unique_ptr<std::byte[]> data;
+        };
+
+        // TODO Return future
+        auto load() -> ImageLoaded;
 
     private:
-        std::unique_ptr<std::byte[]> m_data;
-
-        size_t m_width = 0;
-
-        size_t m_height = 0;
-
-        size_t m_totalSize = 0;
-
-        size_t m_channel = 0;
     };
 
 } // namespace Ti::Assets

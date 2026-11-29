@@ -12,27 +12,35 @@ namespace Ti::Assets
     Image::~Image() = default;
 
     Image::Image(const std::filesystem::path& path)
+        : Asset(path.filename().generic_string(), path)
     {
+    }
+
+    auto Image::load() -> ImageLoaded
+    {
+        if (getPath().empty())
+            return {};
+
         std::unique_ptr<std::byte[]> fileData;
         uint64_t fileSize = 0;
 
         {
-            Io::File file(path, Io::File::OpenMode::Read);
+            Io::File file(getPath(), Io::File::OpenMode::Read);
             if (!file.isOpen())
-                return;
+                return {};
 
             fileSize = file.getSize();
 
             if (fileSize == 0 || fileSize > static_cast<uint64_t>(std::numeric_limits<int>::max()))
             {
-                return;
+                return {};
             }
 
             fileData = file.clone();
         }
 
         if (!fileData)
-            return;
+            return {};
 
         int width = 0;
         int height = 0;
@@ -43,16 +51,20 @@ namespace Ti::Assets
                                   &height, &sourceChannels, STBI_rgb_alpha);
 
         if (!pixels)
-            return;
+            return {};
+        const size_t channel = static_cast<size_t>(STBI_rgb_alpha);
+        const size_t totalSize = static_cast<size_t>(width) * static_cast<size_t>(height) * channel;
+        ImageLoaded imageLoaded = {.width = static_cast<size_t>(width),
+                                   .height = static_cast<size_t>(height),
+                                   .totalSize = totalSize,
+                                   .channel = STBI_rgb_alpha,
+                                   .data = std::make_unique<std::byte[]>(totalSize)};
 
-        m_width = static_cast<size_t>(width);
-        m_height = static_cast<size_t>(height);
-        m_channel = STBI_rgb_alpha;
-        m_totalSize = m_width * m_height * m_channel;
-
-        m_data = std::make_unique<std::byte[]>(m_totalSize);
-        std::memcpy(m_data.get(), pixels, m_totalSize);
+        std::memcpy(imageLoaded.data.get(), pixels, totalSize);
 
         stbi_image_free(pixels);
+
+        return imageLoaded;
     }
+
 } // namespace Ti::Assets

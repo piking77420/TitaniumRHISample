@@ -54,8 +54,9 @@ protected:
     void setupTexture()
     {
         Ti::Assets::Image image(fs::path(TITANIUM_RESOURCE_DIR) / "DiamondOre.png");
+        Ti::Assets::Image::ImageLoaded load = image.load();
 
-        if (!image)
+        if (!image || !load.data)
         {
             TI_LOG_FATAL(Core, "Failed to load image");
         }
@@ -63,26 +64,26 @@ protected:
         {
             const bool result =
                 m_texture.setName("Sampled Texture")
-                    .setWidth(image.getWidth())
-                    .setHeight(image.getHeight())
+                    .setWidth(load.width)
+                    .setHeight(load.height)
                     .setFlags(TiRHI::TextureFlags::CopyDestination | TiRHI::TextureFlags::ShaderResource)
                     .setFormat(TiRHI::Format::R8G8B8A8UNorm)
                     .setType(TiRHI::TextureType::Texture2D)
                     .build();
-
             if (!result)
             {
                 TI_LOG_FATAL(Core, "Failed to build texure");
             }
         }
 
-        pushRenderCommand((
-            [this, size = image.getTotalSize(), data = std::move(image).acquireData()](TiRHI::CommandList& command)
+        pushRhiOnRecordCommand(
+            [this, size = load.totalSize, data = std::move(load.data)](TiRHI::Device& device,
+                                                                       TiRHI::CommandList& command)
             {
                 command.transitionResource(m_texture, TiRHI::ResourceState::CopyDestination);
                 command.upload2d(m_texture, std::as_bytes(std::span(data.get(), size)));
                 command.transitionResource(m_texture, TiRHI::ResourceState::ShaderResource);
-            }));
+            });
     }
 
     void setupSampler()
