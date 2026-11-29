@@ -6,6 +6,8 @@
 #include <string_view>
 #include <filesystem>
 
+#include <Core/UUID.hpp>
+
 namespace Ti::Assets
 {
     class Asset
@@ -34,6 +36,12 @@ namespace Ti::Assets
             return m_name;
         }
 
+        Asset& setName(std::string_view name)
+        {
+            m_name = std::string(name);
+            return *this;
+        }
+
         const std::filesystem::path& getPath() const
         {
             return m_path;
@@ -44,11 +52,24 @@ namespace Ti::Assets
             return !m_name.empty() && !m_path.empty();
         }
 
+        const Core::UUID getuid() const
+        {
+            return m_uid;
+        }
+
+        Asset& setUid(const Core::UUID& newId)
+        {
+            m_uid = newId;
+            return *this;
+        }
+
     private:
         std::string m_name;
 
         // when packaging it should be a path
         std::filesystem::path m_path;
+
+        Core::UUID m_uid = Core::UUID::generate();
     };
 
 } // namespace Ti::Assets

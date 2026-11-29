@@ -3,9 +3,15 @@ cmake_minimum_required(VERSION 3.26)
 set(SOURCES
     Asset.hpp
     Asset.cpp
-    AssetsManager.cpp
-    AssetsManager.hpp
+    AssetManager.cpp
+    AssetManager.hpp
     AssetReference.hpp
+    AssetStorage/AssetStorage.cpp
+    AssetStorage/AssetStorage.hpp
+    AssetStorage/EditorAssetStorage.cpp
+    AssetStorage/EditorAssetStorage.hpp
+    AssetStorage/PackageAssetStorage.cpp
+    AssetStorage/PackageAssetStorage.hpp
     Image.cpp
     Image.hpp
     Material.cpp
