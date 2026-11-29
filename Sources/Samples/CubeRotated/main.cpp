@@ -198,7 +198,7 @@ protected:
         // nothing
         {
             TiRHI::Rect2D renderArea{};
-            renderArea.setExtend(getSwapChain().getExtend());
+            renderArea.setExtend({m_renderTargets.getWidth(), m_renderTargets.getHeight()});
 
             std::array<TiRHI::ClearValueColor, 1> clearColor;
             clearColor[0].color = AppClearColor;
@@ -220,7 +220,7 @@ protected:
             cmd.setViewPort(viewPort);
 
             TiRHI::Rect2D scissors;
-            scissors.setOffset({0, 0}).setExtend(getSwapChain().getExtend());
+            scissors.setOffset({0, 0}).setExtend({m_renderTargets.getWidth(), m_renderTargets.getHeight()});
             cmd.setScissors(scissors);
             cmd.bindPipeline(m_cubePipeline);
             cmd.bindDescriptorSet(m_cubeSet, 0);

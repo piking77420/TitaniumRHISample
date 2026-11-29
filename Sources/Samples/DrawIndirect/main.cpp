@@ -273,8 +273,7 @@ protected:
                             cmd.bindVertexBuffer(0, 0, *drawCommand->vertexBuffer);
                             cmd.bindIndexBuffer(*drawCommand->indexBuffer, 0, drawCommand->indexType);
 
-                            cmd.drawIndexedIndirect(m_indirectDrawBuffer, 0ull, m_drawIndirectCount,
-                                                    sizeof(TiRHI::DrawIndexedIndirectCommand));
+                            cmd.drawIndexedIndirect(m_indirectDrawBuffer, 0ull, m_drawIndirectCount);
                         }
                     }
                 }

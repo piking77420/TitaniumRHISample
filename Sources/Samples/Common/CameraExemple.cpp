@@ -59,6 +59,7 @@ namespace Ti::Common
 
     void CameraExemple::setupSceneView()
     {
+        m_sceneViewTexture = TiRHI::Texture{getDevice()};
         if (!m_sceneViewTexture.setName("SceneViewTexture")
                  .setFlags(TiRHI::TextureFlags::RenderTarget | TiRHI::TextureFlags::ShaderResource)
                  .setType(TiRHI::TextureType::Texture2D)
@@ -69,7 +70,7 @@ namespace Ti::Common
         {
             TI_LOG_FATAL(Rendering, "Failed to build {}", m_sceneViewTexture.getName());
         }
-
+        m_sceneViewDescriptorSet = TiRHI::DescriptorSet{getDevice()};
         if (!m_sceneViewDescriptorSet.setName("SceneViewDescriptorSet")
                  .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_sceneViewTexture, &m_samplerNearestClamp, 0)
                  .build())
@@ -180,6 +181,7 @@ namespace Ti::Common
     {
         const float aspect = static_cast<float>(getWindow().getWidth()) / static_cast<float>(getWindow().getHeight());
         m_camera.setAspectRation(aspect);
+        setupSceneView();
     }
 
     std::future<Assets::AssetPtr<Assets::StaticMesh>>
