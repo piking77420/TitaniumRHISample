@@ -20,8 +20,8 @@ namespace Ti::Common
         Exemple() = delete;
         virtual ~Exemple() = default;
 
-        Exemple(std::string name)
-            : Ti::Plateform::BaseExemple(std::move(name))
+        Exemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable)
+            : Ti::Plateform::BaseExemple(std::move(name), std::move(featuresToEnable))
         {
         }
 
@@ -41,6 +41,9 @@ namespace Ti::Common
         compileShader(const char* filePath,
                       const std::span<const Ti::ShaderCompiler::Compiler::ShaderEntryPoint>& shaderEntryPoint);
 
+        TiRHI::GraphicPipeline compilePsoVertexFrag(std::string_view shaderName,
+                                                    std::wstring_view vertexModuleOutPutName,
+                                                    std::wstring_view pixelModuleOutPutName);
     };
 
 } // Ti::Common

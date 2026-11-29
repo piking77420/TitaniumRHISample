@@ -4,6 +4,9 @@
 #include <Common/Exemple.hpp>
 #include <Common/CameraController.hpp>
 #include <Core/Camera.hpp>
+#include <Assets/AssetReference.hpp>
+#include <Assets/StaticMesh.hpp>
+#include <future>
 
 namespace Ti::Common
 {
@@ -13,16 +16,40 @@ namespace Ti::Common
         CameraExemple() = delete;
         virtual ~CameraExemple() = default;
 
-        CameraExemple(std::string name);
+        CameraExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable = {});
 
         virtual void onUpdate();
+
+        virtual void onResizeWindow();
+
+        virtual void onSwapChainRenderPass(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain);
 
     protected:
         Ti::Core::Camera m_camera;
 
         Ti::Common::CameraController m_cameraController;
 
+        TiRHI::Sampler m_samplerNearestRepeat;
+
+        TiRHI::Sampler m_samplerNearestClamp;
+
+        TiRHI::Texture m_sceneViewTexture;
+
+        TiRHI::DescriptorSet m_sceneViewDescriptorSet;
+
+        TiRHI::GraphicPipeline m_drawTextureToScreenTriangle;
+
+        uint32_t m_drawIndirectCount = 0;
+
+        void setupSampler();
+
+        void setupSceneView();
+
+        void setupDrawSceneViewPipeline();
+
         void drawRHIInformation();
+
+        std::future<Assets::AssetPtr<Assets::StaticMesh>> loadAsyncStaticMesh(const std::filesystem::path& path);
     };
 
 } // namespace Ti::Common

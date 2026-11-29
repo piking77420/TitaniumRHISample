@@ -1,11 +1,8 @@
 #ifndef TITATNIUM_SAMPLE_PLATEFORM_H
 #define TITATNIUM_SAMPLE_PLATEFORM_H
 
+#include <string>
 #include <string_view>
-
-#include <Titanium/TitaniumHeader.hpp>
-#include <Titanium/RHI-DebugScope.hpp>
-#include <Plateform/Window.hpp>
 
 namespace Ti::Plateform
 {
