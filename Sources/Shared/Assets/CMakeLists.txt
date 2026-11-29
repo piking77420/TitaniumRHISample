@@ -6,6 +6,8 @@ set(SOURCES
     AssetReference.hpp
     Image.cpp
     Image.hpp
+    Material.cpp
+    Material.hpp
     MeshSection.hpp
     ModelImporter.cpp
     ModelImporter.hpp

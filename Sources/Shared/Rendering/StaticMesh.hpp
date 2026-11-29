@@ -28,7 +28,7 @@ namespace Ti::Rendering
             MathLib::Vector2f uv;
         };
 
-        StaticMesh() = default;
+        StaticMesh() = delete;
         // TODO PUT RHI THREAD IN PARAM AND PER REF IN ORDER TO DESTROY
         explicit StaticMesh(RhiThread& rhiThread, std::string_view staticMeshName, std::vector<Vertex> verticies,
                             std::vector<uint32_t> indicies);

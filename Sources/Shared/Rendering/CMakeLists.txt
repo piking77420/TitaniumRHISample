@@ -3,6 +3,8 @@ cmake_minimum_required(VERSION 3.26)
 set(SOURCES
     GpuResource.cpp
     GpuResource.hpp
+    Material.cpp
+    Material.hpp
     RenderThread.cpp
     RenderThread.hpp
     RhiThread.cpp

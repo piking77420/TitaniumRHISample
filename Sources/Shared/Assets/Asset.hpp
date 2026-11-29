@@ -13,6 +13,11 @@ namespace Ti::Assets
     public:
         Asset();
         virtual ~Asset();
+        Asset(Asset&&) noexcept = default;
+        Asset(const Asset&) = delete;
+        Asset& operator=(const Asset&) = delete;
+        Asset& operator=(Asset&&) noexcept = default;
+
         Asset(std::string name)
             : m_name(std::move(name))
         {

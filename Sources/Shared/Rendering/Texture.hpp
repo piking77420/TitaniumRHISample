@@ -19,9 +19,8 @@ namespace Ti::Rendering
     class Texture : public GpuResource
     {
     public:
-        Texture(TiRHI::Device& device);
         virtual ~Texture() = default;
-        Texture(TiRHI::Device& device, const Assets::Texture& assetsTexture);
+        Texture(RhiThread& rhiThread, const Assets::Texture& assetsTexture);
 
         TiRHI::Texture& getRhiTexture()
         {

@@ -41,11 +41,15 @@ namespace Ti::Common
 
         uint32_t m_drawIndirectCount = 0;
 
+        TiRHI::Texture m_misingTexture;
+
         void setupSampler();
 
         void setupSceneView();
 
         void setupDrawSceneViewPipeline();
+
+        void setupMissingTexture();
 
         void drawRHIInformation();
 

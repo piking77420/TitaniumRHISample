@@ -7,6 +7,11 @@
 #include <Assets/AssetReference.hpp>
 #include <Assets/Image.hpp>
 
+namespace Ti::Rendering
+{
+    class Texture;
+} // namespace Rendering
+
 namespace Ti::Assets
 {
     class Texture
@@ -23,6 +28,8 @@ namespace Ti::Assets
 
     private:
         AssetWeakRef<const Image> m_image;
+
+        std::shared_ptr<Rendering::Texture> m_texture;
     };
 
 } // namespace Ti::Assets

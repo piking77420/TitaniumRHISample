@@ -11,6 +11,7 @@ namespace Ti::Rendering
 {
     StaticMesh::StaticMesh(RhiThread& rhiThread, std::string_view staticMeshName, std::vector<Vertex> verticies,
                            std::vector<uint32_t> indices)
+        : GpuResource(rhiThread)
 
     {
         if (verticies.empty() || indices.empty() || indices.size() > std::numeric_limits<uint32_t>::max())

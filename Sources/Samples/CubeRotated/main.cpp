@@ -18,8 +18,6 @@
 #include <GLFW/glfw3.h>
 
 #include <Common/CameraExemple.hpp>
-#include <Assets/Image.hpp>
-#include <Assets/Texture.hpp>
 #include <Rendering/Texture.hpp>
 #include <Io/File.hpp>
 #include <Core/Camera.hpp>
@@ -112,7 +110,6 @@ public:
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
-        , m_texture(getDevice())
         , m_vertexBuffer(getDevice())
         , m_indexBuffer(getDevice())
         , m_rootConstantBuffer(getDevice())
@@ -120,7 +117,6 @@ public:
         , m_cubePipeline(getDevice())
     {
         setupSceneRenderPass();
-        setupTexture();
         setupVertexDescription();
         setupBuffer();
         setupDescriptorSet();
@@ -133,8 +129,6 @@ protected:
     TiRHI::RenderTargets m_renderTargets;
 
     TiRHI::RenderPassDescriptor m_renderPassDescriptor;
-
-    TiRHI::Texture m_texture;
 
     TiRHI::Buffer m_vertexBuffer;
 
@@ -276,41 +270,6 @@ protected:
         }
     }
 
-    void setupTexture()
-    {
-        Ti::Assets::Image image(fs::path(TITANIUM_RESOURCE_DIR) / "DiamondOre.png");
-        Ti::Assets::Image::ImageLoaded load = image.load();
-
-        if (!image || !load.data)
-        {
-            TI_LOG_FATAL(Core, "Failed to load image");
-        }
-
-        {
-            const bool result =
-                m_texture.setName("Sampled Texture")
-                    .setWidth(load.width)
-                    .setHeight(load.height)
-                    .setFlags(TiRHI::TextureFlags::CopyDestination | TiRHI::TextureFlags::ShaderResource)
-                    .setFormat(TiRHI::Format::R8G8B8A8UNorm)
-                    .setType(TiRHI::TextureType::Texture2D)
-                    .build();
-            if (!result)
-            {
-                TI_LOG_FATAL(Core, "Failed to build texure");
-            }
-        }
-
-        pushRhiOnRecordCommand(
-            [this, size = load.totalSize, data = std::move(load.data)](TiRHI::Device& device,
-                                                                       TiRHI::CommandList& command)
-            {
-                command.transitionResource(m_texture, TiRHI::ResourceState::CopyDestination);
-                command.upload2d(m_texture, std::as_bytes(std::span(data.get(), size)));
-                command.transitionResource(m_texture, TiRHI::ResourceState::ShaderResource);
-            });
-    }
-
     void setupVertexDescription()
     {
         m_vertexBindingDescription[0].binding = 0;
@@ -352,7 +311,7 @@ protected:
     {
         const bool success =
             m_cubeSet.setName("Cube Set")
-                .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_texture, &m_samplerNearestRepeat, 0)
+                .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_misingTexture, &m_samplerNearestRepeat, 0)
                 .bindConstantBuffer(TiRHI::ShaderStageFlags::Vertex, &m_rootConstantBuffer, 1)
                 .build();
 

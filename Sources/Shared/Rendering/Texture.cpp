@@ -1,15 +1,12 @@
 #include <Rendering/Texture.hpp>
-#include <Assets/Texture.hpp>
+#include <Rendering/RhiThread.hpp>
 
 namespace Ti::Rendering
 {
-    Texture::Texture(TiRHI::Device& device)
-        : m_texture(device)
-    {
-    }
 
-    Texture::Texture(TiRHI::Device& device, const Assets::Texture& assetsTexture)
-        : m_texture(device)
+    Texture::Texture(RhiThread& rhiThread, const Assets::Texture& assetsTexture)
+        : GpuResource(rhiThread)
+        , m_texture(rhiThread.getDevice())
     {
     }
 } // namespace Ti::Rendering

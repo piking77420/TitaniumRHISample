@@ -3,6 +3,8 @@
 #include <span>
 #include <Imgui.h>
 #include <Assets/ModelImporter.hpp>
+#include <Assets/Image.hpp>
+#include <Assets/Texture.hpp>
 
 namespace Ti::Common
 {
@@ -14,6 +16,7 @@ namespace Ti::Common
         , m_sceneViewTexture(getDevice())
         , m_sceneViewDescriptorSet(getDevice())
         , m_drawTextureToScreenTriangle(getDevice())
+        , m_misingTexture(getDevice())
 
     {
         m_camera.setNear(0.1f).setFar(1000.0f).setFov(1.39626f);
@@ -24,6 +27,7 @@ namespace Ti::Common
         setupSampler();
         setupSceneView();
         setupDrawSceneViewPipeline();
+        setupMissingTexture();
     }
 
     void CameraExemple::setupSampler()
@@ -109,6 +113,41 @@ namespace Ti::Common
         {
             TI_LOG_FATAL(Core, "Failed to build pipeline {}", m_drawTextureToScreenTriangle.getName());
         }
+    }
+
+    void CameraExemple::setupMissingTexture()
+    {
+        Ti::Assets::Image image(std::filesystem::path(TITANIUM_RESOURCE_DIR) / "MissingTexture.png");
+        Ti::Assets::Image::ImageLoaded load = image.load();
+
+        if (!image || !load.data)
+        {
+            TI_LOG_FATAL(Core, "Failed to load image");
+        }
+
+        {
+            const bool result =
+                m_misingTexture.setName("Sampled Texture")
+                    .setWidth(load.width)
+                    .setHeight(load.height)
+                    .setFlags(TiRHI::TextureFlags::CopyDestination | TiRHI::TextureFlags::ShaderResource)
+                    .setFormat(TiRHI::Format::R8G8B8A8UNorm)
+                    .setType(TiRHI::TextureType::Texture2D)
+                    .build();
+            if (!result)
+            {
+                TI_LOG_FATAL(Core, "Failed to build texure");
+            }
+        }
+
+        pushRhiOnRecordCommand(
+            [this, size = load.totalSize, data = std::move(load.data)](TiRHI::Device& device,
+                                                                       TiRHI::CommandList& command)
+            {
+                command.transitionResource(m_misingTexture, TiRHI::ResourceState::CopyDestination);
+                command.upload2d(m_misingTexture, std::as_bytes(std::span(data.get(), size)));
+                command.transitionResource(m_misingTexture, TiRHI::ResourceState::ShaderResource);
+            });
     }
 
     void CameraExemple::drawRHIInformation()
