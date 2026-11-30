@@ -33,14 +33,15 @@ namespace Ti::Rendering
     }
 
     RhiThread::RhiThread(TiRHI::WindowHandle windowHandle, uint32_t width, uint32_t height,
-                         std::vector<TiRHI::Adapter::Features> featuresToEnable)
+                         std::vector<TiRHI::AdapterFeatures> featuresToEnable)
         : m_rhi(
               []() -> TiRHI::RhiCreate
               {
                   TiRHI::RhiCreate create;
-                  create.useDebugLabel = true;
-                  create.frameInFlight = 3;
                   create.logCallback = debugCallBack;
+                  create.frameInFlight = 2;
+                  create.useDebugLabel = true;
+                  create.useTimeStamp = true;
 
                   return create;
               }())

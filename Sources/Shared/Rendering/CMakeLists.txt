@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.26)
 
 set(SOURCES
+    GeometryManager.cpp
+    GeometryManager.hpp
     GpuResource.cpp
     GpuResource.hpp
     Material.cpp

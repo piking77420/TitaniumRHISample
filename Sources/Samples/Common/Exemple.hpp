@@ -20,7 +20,7 @@ namespace Ti::Common
         Exemple() = delete;
         virtual ~Exemple() = default;
 
-        Exemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable = {})
+        Exemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable = {})
             : Ti::Plateform::BaseExemple(std::move(name), std::move(featuresToEnable))
         {
         }

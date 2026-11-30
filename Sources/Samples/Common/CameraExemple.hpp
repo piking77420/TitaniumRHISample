@@ -16,13 +16,15 @@ namespace Ti::Common
         CameraExemple() = delete;
         virtual ~CameraExemple() = default;
 
-        CameraExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable = {});
+        CameraExemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable = {});
 
         virtual void onUpdate();
 
         virtual void onResizeWindow();
 
         virtual void onSwapChainRenderPass(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain);
+
+        virtual void onRender() override;
 
     protected:
         Ti::Core::Camera m_camera;
@@ -52,6 +54,8 @@ namespace Ti::Common
         void setupMissingTexture();
 
         void drawRHIInformation();
+
+        void drawTimeStamp();
 
         std::future<Assets::AssetPtr<Assets::StaticMesh>> loadAsyncStaticMesh(const std::filesystem::path& path);
     };

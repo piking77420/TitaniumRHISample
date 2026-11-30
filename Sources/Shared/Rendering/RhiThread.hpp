@@ -19,7 +19,7 @@ namespace Ti::Rendering
     {
     public:
         RhiThread(TiRHI::WindowHandle windowHandle, uint32_t width, uint32_t height,
-                  std::vector<TiRHI::Adapter::Features> featuresToEnable = {});
+                  std::vector<TiRHI::AdapterFeatures> featuresToEnable = {});
         ~RhiThread();
 
         TiRHI::RHI& getRHI()
@@ -74,7 +74,7 @@ namespace Ti::Rendering
         void consumeOnRecordRhiCommands();
 
     private:
-        static constexpr size_t ImageCount = 3;
+        static constexpr size_t ImageCount = 2;
 
         TiRHI::RHI m_rhi;
 

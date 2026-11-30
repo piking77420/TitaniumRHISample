@@ -9,7 +9,7 @@
 namespace Ti::Common
 {
 
-    CameraExemple::CameraExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable)
+    CameraExemple::CameraExemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable)
         : Ti::Common::Exemple(std::move(name), std::move(featuresToEnable))
         , m_samplerNearestRepeat(getDevice())
         , m_samplerNearestClamp(getDevice())
@@ -99,6 +99,11 @@ namespace Ti::Common
         cmd.draw(3, 1, 0, 0);
     }
 
+    void CameraExemple::onRender()
+    {
+        //
+    }
+
     void CameraExemple::setupDrawSceneViewPipeline()
     {
         m_drawTextureToScreenTriangle = std::move(compilePsoVertexFrag("drawTextureToScreenTriangle.hlsl",
@@ -185,10 +190,10 @@ namespace Ti::Common
             ImGui::Separator();
             ImGui::TextUnformatted(deviceName.data(), deviceName.data() + deviceName.size());
 
-            std::span<const TiRHI::Adapter::Features> features = getDevice().getFeaturesEnable();
+            std::span<const TiRHI::AdapterFeatures> features = getDevice().getFeaturesEnable();
             for (const auto& feature : features)
             {
-                const std::string_view view = TiRHI::Adapter::toString(feature);
+                const std::string_view view = TiRHI::toString(feature);
 
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4f, 0.8f, 0.5f, 1.0f));
 
@@ -205,8 +210,76 @@ namespace Ti::Common
         ImGui::PopStyleVar(2);
     }
 
+    void CameraExemple::drawTimeStamp()
+    {
+        auto timeStamp = getRhiThread().getDevice().getTimeStamp();
+        if (timeStamp.empty())
+            return;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 6));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 4));
+        ImGui::SetNextWindowBgAlpha(0.85f);
+
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+
+        constexpr float padding = 10.0f;
+
+        ImGui::SetNextWindowPos(
+            ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - padding, viewport->WorkPos.y + padding),
+            ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+
+        constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                                           ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar |
+                                           ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+ 
+
+       if (ImGui::Begin("GPU Profiling", nullptr, flags))
+        {
+            ImGui::TextColored(ImVec4(0.4f, 0.65f, 1.0f, 1.0f), "GPU Profiling");
+
+            ImGui::Separator();
+
+            if (ImGui::BeginTable("##GpuTimings", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+            {
+                ImGui::TableSetupColumn("Name");
+                ImGui::TableSetupColumn("GPU Time");
+
+                for (const auto& stamp : timeStamp)
+                {
+                    const double timeInMs = stamp.timeInNanoSecond / 1e6;
+
+                    ImVec4 timeColor(0.4f, 0.8f, 0.5f, 1.0f);
+
+                    if (timeInMs > 33.33)
+                        timeColor = ImVec4(0.95f, 0.3f, 0.3f, 1.0f);
+                    else if (timeInMs > 16.67)
+                        timeColor = ImVec4(0.95f, 0.75f, 0.3f, 1.0f);
+
+                    ImGui::TableNextRow();
+
+                    // Timestamp name
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::TextUnformatted(stamp.name.data(), stamp.name.data() + stamp.name.size());
+
+                    // GPU duration
+                    ImGui::TableSetColumnIndex(1);
+                    ImGui::TextColored(timeColor, "%8.3f ms", timeInMs);
+                }
+
+                ImGui::EndTable();
+            }
+
+            ImGui::Separator();
+            ImGui::TextDisabled("FPS: %.1f", ImGui::GetIO().Framerate);
+        }
+
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+    }
+
     void CameraExemple::onUpdate()
     {
+        drawTimeStamp();
         drawRHIInformation();
         if (!ImGui::GetIO().WantCaptureKeyboard)
         {

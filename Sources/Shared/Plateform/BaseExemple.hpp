@@ -7,11 +7,13 @@
 
 #include <Titanium/TitaniumHeader.hpp>
 #include <Titanium/RHI-DebugScope.hpp>
+#include <Titanium/RHI-TimeStampScope.hpp>
 #include <Plateform/Window.hpp>
 #include <Plateform/App.hpp>
 #include <Io/Io.hpp>
 #include <ImGuiIntegration/ImGuiIntegration.hpp>
 #include <Rendering/RhiThread.hpp>
+#include <Rendering/GeometryManager.hpp>
 
 namespace Ti::Plateform
 {
@@ -24,7 +26,7 @@ namespace Ti::Plateform
         BaseExemple() = delete;
         ~BaseExemple();
 
-        BaseExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable = {});
+        BaseExemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable = {});
 
         void run();
 
@@ -102,6 +104,8 @@ namespace Ti::Plateform
         // with this each module can use Ti::Rendering::RhiThread
         // important to use module in the future render(multithread) and the exemples
         Ti::Rendering::RhiThread m_rhiThread;
+
+        Ti::Rendering::GeometryManager m_geometryManager;
 
         Ti::ThirdParty::ImguiIntegration m_imguiIntegration;
     };

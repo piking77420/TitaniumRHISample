@@ -8,7 +8,7 @@
 #include <Assets/Asset.hpp>
 #include <Assets/MeshSection.hpp>
 #include <Rendering/StaticMesh.hpp>
-#include <Assets/MeshSection.hpp>
+#include <Rendering/GeometryManager.hpp>
 
 namespace Ti::Assets
 {

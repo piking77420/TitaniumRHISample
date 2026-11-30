@@ -51,7 +51,8 @@ public:
     virtual ~DrawIndirect() = default;
 
     DrawIndirect(std::string name)
-        : Ti::Common::CameraExemple(std::move(name), {TiRHI::Adapter::Features::DrawIndirect})
+        : Ti::Common::CameraExemple(std::move(name),
+                                    {TiRHI::AdapterFeatures::DrawIndirect})
         , m_indirectDrawBuffer(getDevice())
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
@@ -160,7 +161,7 @@ protected:
 
         // Draw Method
         const auto features = getRhiThread().getDevice().getFeaturesEnable();
-        const bool isSupported = std::ranges::find(features, TiRHI::Adapter::Features::DrawIndirect) != features.end();
+        const bool isSupported = std::ranges::find(features, TiRHI::AdapterFeatures::DrawIndirect) != features.end();
         if (isSupported)
         {
             constexpr const char* drawMethods[] = {"CPU", "CPU Indirect", "GPU Indirect"};
@@ -187,6 +188,7 @@ protected:
 
     void onRender()
     {
+        CameraExemple::onRender();
         const float aspect = static_cast<float>(getWindow().getWidth()) / static_cast<float>(getWindow().getHeight());
         const MathLib::Matrix4x4f projection = Ti::Core::Math::perspectiveRH(1.39626f, aspect, 0.1f, 1000.0f);
         assert(projection == m_camera.getProjection());
@@ -205,6 +207,8 @@ protected:
 
     void onRecord(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain) final
     {
+        TiRHI::TimeStampScope stamp(cmd, "Scene Pass");
+
         // nothing
         {
             TiRHI::Rect2D renderArea{};

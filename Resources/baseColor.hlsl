@@ -30,5 +30,7 @@ VSOutput VSMain(VSInput input)
 
 float4 PSMain(VSOutput input, bool isFrontFace : SV_IsFrontFace) : SV_TARGET0
 {
-    return colorTexture.Sample(colorSampler, input.uv);
+    float4 color = colorTexture.Sample(colorSampler, input.uv);
+    
+    return float4(color.rgb, color.a);
 }
