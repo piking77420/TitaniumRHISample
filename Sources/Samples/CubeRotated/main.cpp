@@ -299,7 +299,8 @@ protected:
             .setVertexBindingDescription(m_vertexBindingDescription)
             .setVertexInputAttributeDescription(m_vertexInputAttributeDescription)
             .setRenderPassDescritptor(&m_renderPassDescriptor)
-            .setDepthCompareOp(TiRHI::CompareOp::Less);
+            .setDepthCompareOp(TiRHI::CompareOp::Less)
+            .setDepthTest(true);
 
         if (!m_cubePipeline.build())
         {
