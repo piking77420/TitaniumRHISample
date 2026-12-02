@@ -109,11 +109,18 @@ namespace Ti::Common
         m_drawTextureToScreenTriangle = std::move(compilePsoVertexFrag("drawTextureToScreenTriangle.hlsl",
                                                                        L"drawTextureToScreenTriangle.vert.spriv",
                                                                        L"drawTextureToScreenTriangle.pixel.spriv"));
+        if (!getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
+        {
+            m_drawTextureToScreenTriangle.setRenderPassDescritptor(&getSwapChain().getRenderPassDescriptor());
+        }
+        else
+        {
+            m_drawTextureToScreenTriangle.setRenderTarget(&getSwapChain().getCurrentRenderTargets());
+        }
 
         if (!m_drawTextureToScreenTriangle.setName("DrawTextureToScreenTriangle Pipeline")
                  .setDescriptorSetLayoutEntries(std::array{
                      TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_sceneViewDescriptorSet.getBindingsLayout(), 0}})
-                 .setRenderPassDescritptor(&getSwapChain().getRenderPassDescriptor())
                  .build())
         {
             TI_LOG_FATAL(Core, "Failed to build pipeline {}", m_drawTextureToScreenTriangle.getName());

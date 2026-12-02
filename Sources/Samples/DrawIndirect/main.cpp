@@ -51,8 +51,8 @@ public:
     virtual ~DrawIndirect() = default;
 
     DrawIndirect(std::string name)
-        : Ti::Common::CameraExemple(std::move(name),
-                                    {TiRHI::AdapterFeatures::DrawIndirect})
+        : Ti::Common::CameraExemple(
+              std::move(name), {TiRHI::AdapterFeatures::DrawIndirect , TiRHI::AdapterFeatures::DynamicRendering})
         , m_indirectDrawBuffer(getDevice())
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
@@ -214,20 +214,42 @@ protected:
             TiRHI::Rect2D renderArea{};
             renderArea.setExtend(getSwapChain().getExtend());
 
+            TiRHI::DebugScope _(cmd, "Scene Pass"sv, std::array{0.1f, 1.0f, 0.0f, 1.0f});
+            const bool useDynamic = getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering);
+
+            cmd.transitionResource(m_sceneViewTexture, TiRHI::ResourceState::RenderTarget);
+            cmd.transitionResource(m_depthTexture, TiRHI::ResourceState::DepthWrite);
+
             std::array<TiRHI::ClearValueColor, 1> clearColor;
             clearColor[0].color = AppClearColor;
 
             TiRHI::ClearValueDepthStencil clearColorStencil;
             clearColorStencil.depth = 1.0f;
 
-            TiRHI::BeginRenderPass renderPass{};
-            renderPass.setRenderArea(renderArea).setClearColors(clearColor).setClearDepthStencil(clearColorStencil);
+            if (useDynamic)
+            {
+                const std::array colorTarget = {TiRHI::BeginRendering::ColorTarget{
+                    .loadOp = TiRHI::LoadOp::Clear, .storeOp = TiRHI::StoreOp::Store, .clearColor = clearColor[0]}};
 
-            cmd.transitionResource(m_sceneViewTexture, TiRHI::ResourceState::RenderTarget);
-            cmd.transitionResource(m_depthTexture, TiRHI::ResourceState::DepthWrite);
+               const TiRHI::BeginRendering::DepthTarget depthTarget =
+                    TiRHI::BeginRendering::DepthTarget{.loadOp = TiRHI::LoadOp::Clear,
+                                                       .storeOp = TiRHI::StoreOp::Store,
+                                                       .clearDepthStencil = clearColorStencil};
 
-            TiRHI::DebugScope _(cmd, "Scene Pass"sv, std::array{0.1f, 1.0f, 0.0f, 1.0f});
-            cmd.beginRenderPass(renderPass, m_renderTargets);
+                TiRHI::BeginRendering beginRendering;
+                beginRendering.colorTargets = colorTarget;
+                beginRendering.depthTarget = &depthTarget;
+                beginRendering.renderArea = renderArea;
+                cmd.beginRendering(beginRendering, m_renderTargets);
+            }
+            else
+            {
+                TiRHI::BeginRenderPass renderPass{};
+                renderPass.setRenderArea(renderArea).setClearColors(clearColor).setClearDepthStencil(clearColorStencil);
+                cmd.beginRenderPass(renderPass, m_renderTargets);
+            }
+      
+
             TiRHI::Viewport viewPort;
             viewPort.setPosition({0, 0}).setExtend(TiRHI::Extend2DF{static_cast<float>(m_renderTargets.getWidth()),
                                                                     static_cast<float>(m_renderTargets.getHeight())});
@@ -285,7 +307,14 @@ protected:
                 }
             }
 
-            cmd.endRenderPass();
+            if (useDynamic)
+            {
+                cmd.endRendering();
+            }
+            else
+            {
+                cmd.endRenderPass();
+            }
         }
         cmd.transitionResource(m_sceneViewTexture, TiRHI::ResourceState::ShaderResource);
     }
@@ -321,16 +350,21 @@ protected:
         }
 
         m_renderTargets = TiRHI::RenderTargets{getDevice()};
+
+        if (!getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
+        {
+            m_renderTargets.setRenderPassDescriptor(&m_renderPassDescriptor);
+        }
         if (!m_renderTargets.bindColorAttachement(m_sceneViewTexture, 0)
                  .bindDepthAttachement(m_depthTexture, 1)
                  .setWidth(m_sceneViewTexture.getWidth())
                  .setHeight(m_sceneViewTexture.getHeight())
-                 .setRenderPassDescriptor(&m_renderPassDescriptor)
                  .setName("SceneViewRenderTarget")
                  .build())
         {
             TI_LOG_FATAL(Rendering, "Failed to build {}", m_renderTargets.getName());
         }
+
     }
 
     void setupPipeline()
@@ -338,12 +372,20 @@ protected:
         m_meshPipeline =
             std::move(compilePsoVertexFrag("baseColor.hlsl"sv, L"baseColor.vert.spriv", L"baseColor.pixel.spriv"));
 
+        if (!getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
+        {
+            m_meshPipeline.setRenderPassDescritptor(&m_renderPassDescriptor);
+        }
+        else
+        {
+            m_meshPipeline.setRenderTarget(&m_renderTargets);
+        }
+
         m_meshPipeline.setName("Mesh Pipeline")
             .setDescriptorSetLayoutEntries(
                 std::array{TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_meshSet.getBindingsLayout(), 0}})
             .setVertexBindingDescription(Ti::Rendering::StaticMesh::getVertexBindingDescription())
             .setVertexInputAttributeDescription(Ti::Rendering::StaticMesh::getVertexInputAttributeDescription())
-            .setRenderPassDescritptor(&m_renderPassDescriptor)
             .setDepthCompareOp(TiRHI::CompareOp::Less);
 
         if (!m_meshPipeline.build())
