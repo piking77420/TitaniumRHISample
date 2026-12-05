@@ -37,7 +37,7 @@ namespace Ti::Plateform
 
         void render();
 
-        void record(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain);
+        TiRHI::AcquiredFrame record(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain);
 
         virtual void onResizeWindow() {};
 
