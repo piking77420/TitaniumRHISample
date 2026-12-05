@@ -39,10 +39,10 @@ namespace Ti::Plateform
         onResizeWindow();
     }
 
-    TiRHI::AcquiredFrame BaseExemple::record(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
+    std::optional<TiRHI::AcquiredFrame> BaseExemple::record(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
     {
         if (!cmd.beginRecord())
-            return TiRHI::AcquiredFrame{false};
+            return std::nullopt;
 
         // TODO change acquire strategy
         std::optional<TiRHI::AcquiredFrame> acquire;
@@ -117,12 +117,18 @@ namespace Ti::Plateform
                 render();
 
                 device.beginFrame();
-                std::array<TiRHI::AcquiredFrame, 1> acFrame = {record(commandList, swapChain)};
+                // TODO change acquire struct
+                std::optional<TiRHI::AcquiredFrame> acquire = record(commandList, swapChain);
+                if (acquire)
+                {
+                    std::array<TiRHI::AcquiredFrame, 1> acFrame = {*acquire};
 
-                const std::array submitDesc = {
-                    TiRHI::Device::SubmitPresentDesc{.commandList = &commandList, .acquireFrames = acFrame}};
+                    const std::array submitDesc = {
+                        TiRHI::Device::SubmitPresentDesc{.commandList = &commandList, .acquireFrames = acFrame}};
 
-                device.submitPresent(submitDesc);
+                    device.submitPresent(submitDesc);
+                }
+
                 getRHI().nextFrame();
             }
         }

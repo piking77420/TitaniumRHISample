@@ -132,7 +132,7 @@ namespace Ti::Common
 
         {
             const bool result =
-                m_misingTexture.setName("Sampled Texture")
+                m_misingTexture.setName("Missing Texture")
                     .setWidth(load.width)
                     .setHeight(load.height)
                     .setLevel(static_cast<uint32_t>(std::floor(std::log2(std::max(load.width, load.height)))) + 1)
@@ -153,17 +153,11 @@ namespace Ti::Common
             {
                 {
                     TiRHI::TextureSubresourceRange range{};
-                    range.setBaseMipLevel(0).setMipLevelCount(m_misingTexture.getLevel());
+                    range.setBaseMipLevel(0).setMipLevelCount(1);
                     command.transitionResource(m_misingTexture, TiRHI::ResourceState::CopyDestination, range);
                 }
 
                 command.upload2d(m_misingTexture, std::as_bytes(std::span(data.get(), size)));
-
-                {
-                    TiRHI::TextureSubresourceRange range{};
-                    range.setBaseMipLevel(0).setMipLevelCount(1);
-                    command.transitionResource(m_misingTexture, TiRHI::ResourceState::CopySource, range);
-                }
 
                 command.generateMipmaps(m_misingTexture, TiRHI::ResourceState::ShaderResource);
             });
