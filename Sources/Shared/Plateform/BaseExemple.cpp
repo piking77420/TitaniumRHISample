@@ -4,8 +4,6 @@
 using namespace std::literals;
 namespace Ti::Plateform
 {
-    std::array<TiRHI::AcquiredFrame, 1> ac{TiRHI::AcquiredFrame(false)};
-
     BaseExemple::~BaseExemple()
     {
     }
@@ -41,11 +39,13 @@ namespace Ti::Plateform
         onResizeWindow();
     }
 
-    void BaseExemple::record(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
+    std::optional<TiRHI::AcquiredFrame> BaseExemple::record(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
     {
         if (!cmd.beginRecord())
-            return;
+            return std::nullopt;
 
+        // TODO change acquire strategy
+        std::optional<TiRHI::AcquiredFrame> acquire;
         {
             TiRHI::TimeStampScope frameTimeStamp(cmd, "Frame");
 
@@ -54,7 +54,7 @@ namespace Ti::Plateform
 
             {
                 TiRHI::TimeStampScope timeStampSwapChain(cmd, "SwapChain Pass");
-                ac = {swapChain.acquireNextImage()};
+                acquire = {swapChain.acquireNextImage()};
 
                 TiRHI::DebugScope _(cmd, "SwapChain Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
                 TiRHI::RenderTargets& renderTarget = swapChain.getCurrentRenderTargets();
@@ -66,7 +66,6 @@ namespace Ti::Plateform
                 clearColor[0].color = AppClearColor;
                 TiRHI::BeginRenderPass renderPass{};
                 renderPass.setRenderArea(renderArea).setClearColors(clearColor);
-
 
                 cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::RenderTarget);
                 if (cmd.beginRenderPass(renderPass, renderTarget))
@@ -83,8 +82,10 @@ namespace Ti::Plateform
                 cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::Present);
             }
         }
-        
+
         cmd.endRecord();
+
+        return *acquire;
     }
 
     void BaseExemple::update()
@@ -116,14 +117,19 @@ namespace Ti::Plateform
                 render();
 
                 device.beginFrame();
-                record(commandList, swapChain);
+                // TODO change acquire struct
+                std::optional<TiRHI::AcquiredFrame> acquire = record(commandList, swapChain);
+                if (acquire)
+                {
+                    std::array<TiRHI::AcquiredFrame, 1> acFrame = {*acquire};
 
-                const std::array submitDesc = {
-                    TiRHI::Device::SubmitPresentDesc{.commandList = &commandList, .acquireFrames = ac}};
+                    const std::array submitDesc = {
+                        TiRHI::Device::SubmitPresentDesc{.commandList = &commandList, .acquireFrames = acFrame}};
 
-                device.submitPresent(submitDesc);
+                    device.submitPresent(submitDesc);
+                }
+
                 getRHI().nextFrame();
-                
             }
         }
         getDevice().wait();

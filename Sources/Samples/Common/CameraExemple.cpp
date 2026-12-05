@@ -132,10 +132,12 @@ namespace Ti::Common
 
         {
             const bool result =
-                m_misingTexture.setName("Sampled Texture")
+                m_misingTexture.setName("Missing Texture")
                     .setWidth(load.width)
                     .setHeight(load.height)
-                    .setFlags(TiRHI::TextureFlags::CopyDestination | TiRHI::TextureFlags::ShaderResource)
+                    .setLevel(static_cast<uint32_t>(std::floor(std::log2(std::max(load.width, load.height)))) + 1)
+                    .setFlags(TiRHI::TextureFlags::GenerateMipmaps | TiRHI::TextureFlags::CopyDestination |
+                              TiRHI::TextureFlags::ShaderResource)
                     .setFormat(TiRHI::Format::R8G8B8A8UNorm)
                     .setType(TiRHI::TextureType::Texture2D)
                     .build();
@@ -149,9 +151,15 @@ namespace Ti::Common
             [this, size = load.totalSize, data = std::move(load.data)](TiRHI::Device& device,
                                                                        TiRHI::CommandList& command)
             {
-                command.transitionResource(m_misingTexture, TiRHI::ResourceState::CopyDestination);
+                {
+                    TiRHI::TextureSubresourceRange range{};
+                    range.setBaseMipLevel(0).setMipLevelCount(1);
+                    command.transitionResource(m_misingTexture, TiRHI::ResourceState::CopyDestination, range);
+                }
+
                 command.upload2d(m_misingTexture, std::as_bytes(std::span(data.get(), size)));
-                command.transitionResource(m_misingTexture, TiRHI::ResourceState::ShaderResource);
+
+                command.generateMipmaps(m_misingTexture, TiRHI::ResourceState::ShaderResource);
             });
     }
 
@@ -212,7 +220,7 @@ namespace Ti::Common
 
     void CameraExemple::drawTimeStamp()
     {
-        auto timeStamp = getRhiThread().getDevice().getTimeStamp();
+        auto timeStamp = getRhiThread().getCommandList().collectTimeStamp();
         if (timeStamp.empty())
             return;
 
@@ -231,9 +239,8 @@ namespace Ti::Common
         constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar |
                                            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
- 
 
-       if (ImGui::Begin("GPU Profiling", nullptr, flags))
+        if (ImGui::Begin("GPU Profiling", nullptr, flags))
         {
             ImGui::TextColored(ImVec4(0.4f, 0.65f, 1.0f, 1.0f), "GPU Profiling");
 
