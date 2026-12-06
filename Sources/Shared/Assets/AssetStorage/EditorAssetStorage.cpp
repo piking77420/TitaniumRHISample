@@ -6,4 +6,9 @@ namespace Ti::Assets
 
     EditorAssetStorage::~EditorAssetStorage() = default;
 
+    std::vector<std::byte> EditorAssetStorage::read(Core::UUID id)
+    {
+        return std::vector<std::byte>();
+    }
+
 } // namespace Ti::Assets

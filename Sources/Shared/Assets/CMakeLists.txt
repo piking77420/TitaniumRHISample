@@ -12,6 +12,8 @@ set(SOURCES
     AssetStorage/EditorAssetStorage.hpp
     AssetStorage/PackageAssetStorage.cpp
     AssetStorage/PackageAssetStorage.hpp
+    Sampler.cpp
+    Sampler.hpp
     Image.cpp
     Image.hpp
     Material.cpp

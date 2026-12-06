@@ -1,4 +1,5 @@
 #include <Assets/Material.hpp>
+#include <Rendering/Material.hpp>
 
 namespace Ti::Assets
 {
@@ -6,13 +7,11 @@ namespace Ti::Assets
 
     Material::~Material() = default;
 
-    Material::Material(AssetWeakRef<const Texture> color)
+    Material::Material(Rendering::RhiThread& rhiThread, AssetWeakRef<const Texture> color)
         : m_baseColor(color)
-    {
 
-        if (auto texture = color.lock())
-        {
-        }
+    {
+        m_material.reset(new Rendering::Material(rhiThread, getName(), m_baseColor, ));
     }
 
     AssetWeakRef<const Texture> Material::getBaseColor()

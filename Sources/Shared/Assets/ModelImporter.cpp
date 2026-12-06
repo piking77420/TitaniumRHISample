@@ -6,10 +6,12 @@
 
 #include <Assets/StaticMesh.hpp>
 #include <Assets/MeshSection.hpp>
+#include <Assets/Material.hpp>
 #include <limits>
 #include <vector>
 #include <Vector3.hpp>
 #include <Vector2.hpp>
+#include <Assets/AssetManager.hpp>
 
 namespace Ti::Assets
 {
@@ -24,6 +26,19 @@ namespace Ti::Assets
             for (uint32_t i = 0; i < node.mNumChildren; ++i)
                 generateMeshSectionFromAssimpNode(*node.mChildren[i], sectionsByMesh, meshSections);
         }
+
+        std::vector<Assets::AssetStrongRef<Assets::Material>> importMaterials(AssetManager& assetManager,
+                                                                              const aiScene* scene)
+        {
+            if (!scene)
+                return {};
+            std::vector<Assets::AssetStrongRef<Assets::Material>> result;
+            result.reserve(scene->mNumMaterials);
+            for (size_t i = 0; i < scene->mNumMaterials; i++)
+            {
+                const aiMaterial* aiMaterial = scene->mMaterials[i];
+            }
+        }
     }
 
     ModelImporter::ModelImporter(const std::filesystem::path& path)
@@ -31,7 +46,7 @@ namespace Ti::Assets
     {
     }
 
-    AssetPtr<StaticMesh> ModelImporter::makeStaticMesh(Rendering::RhiThread& rhiThread)
+    AssetPtr<StaticMesh> ModelImporter::makeStaticMesh(AssetManager& assetManager, Rendering::RhiThread& rhiThread)
     {
         if (!std::filesystem::exists(m_path))
             return {};
@@ -124,8 +139,8 @@ namespace Ti::Assets
         std::vector<MeshSection> meshSections;
         generateMeshSectionFromAssimpNode(*scene->mRootNode, sectionsByMesh, meshSections);
 
-        return std::make_shared<StaticMesh>(rhiThread, m_path.stem().string(), std::move(vertices), std::move(indices),
-                                            std::move(meshSections));
+        return assetManager.create<StaticMesh>(rhiThread, m_path.stem().string(), std::move(vertices),
+                                               std::move(indices), std::move(meshSections));
     }
 
 } // namespace Ti::Assets

@@ -5,6 +5,7 @@
 #include <tuple>
 #include <utility>
 
+#include <Assets/AssetManager.hpp>
 #include <Titanium/TitaniumHeader.hpp>
 #include <Titanium/RHI-DebugScope.hpp>
 #include <Titanium/RHI-TimeStampScope.hpp>
@@ -89,6 +90,16 @@ namespace Ti::Plateform
             m_rhiThread.pushOnRecordCommand(std::move(command));
         }
 
+        Assets::AssetManager& getAssetManager()
+        {
+            return m_assetManager;
+        }
+
+        const Assets::AssetManager& getAssetManager() const
+        {
+            return m_assetManager;
+        }
+
         static constexpr size_t ImageCount = 3;
 
         static constexpr std::array AppClearColor{0.1f, 0.2f, 0.4f, 1.0f};
@@ -104,6 +115,8 @@ namespace Ti::Plateform
         // with this each module can use Ti::Rendering::RhiThread
         // important to use module in the future render(multithread) and the exemples
         Ti::Rendering::RhiThread m_rhiThread;
+
+        Assets::AssetManager m_assetManager;
 
         Ti::Rendering::GeometryManager m_geometryManager;
 

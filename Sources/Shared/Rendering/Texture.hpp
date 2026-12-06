@@ -27,6 +27,11 @@ namespace Ti::Rendering
             return m_texture;
         }
 
+        const TiRHI::Texture& getRhiTexture() const
+        {
+            return m_texture;
+        }
+
         bool isValid()
         {
             return m_texture.isValid();

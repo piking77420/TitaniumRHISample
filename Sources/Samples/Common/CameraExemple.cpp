@@ -5,14 +5,13 @@
 #include <Assets/ModelImporter.hpp>
 #include <Assets/Image.hpp>
 #include <Assets/Texture.hpp>
+#include <Assets/Sampler.hpp>
 
 namespace Ti::Common
 {
 
     CameraExemple::CameraExemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable)
         : Ti::Common::Exemple(std::move(name), std::move(featuresToEnable))
-        , m_samplerNearestRepeat(getDevice())
-        , m_samplerNearestClamp(getDevice())
         , m_sceneViewTexture(getDevice())
         , m_sceneViewDescriptorSet(getDevice())
         , m_drawTextureToScreenTriangle(getDevice())
@@ -32,30 +31,34 @@ namespace Ti::Common
 
     void CameraExemple::setupSampler()
     {
-        bool success = m_samplerNearestRepeat.setName("SamplerNearestRepeat")
-                           .setMinFilter(TiRHI::Filter::Nearest)
-                           .setMagFilter(TiRHI::Filter::Nearest)
-                           .setMipMapFilter(TiRHI::Filter::Nearest)
-                           .setAddressModeU(TiRHI::SamplerAddressMode::Repeat)
-                           .setAddressModeV(TiRHI::SamplerAddressMode::Repeat)
-                           .setAddressModeW(TiRHI::SamplerAddressMode::Repeat)
-                           .setMinLod(0.0f)
-                           .setAnisotropyEnabled(false)
-                           .setDepthCompareEnabled(false)
-                           .build();
+        auto& assetManager = getAssetManager();
+        m_samplerNearestRepeat = assetManager.create<Assets::Sampler>(getRhiThread(), "SamplerNearestRepeat");
+        m_samplerNearestClamp = assetManager.create<Assets::Sampler>(getRhiThread(), "SamplerNearestClamp");
 
-        success = success && m_samplerNearestClamp.setName("SamplerNearestClamp")
-                                 .setMinFilter(TiRHI::Filter::Nearest)
-                                 .setMagFilter(TiRHI::Filter::Nearest)
-                                 .setMipMapFilter(TiRHI::Filter::Nearest)
-                                 .setAddressModeU(TiRHI::SamplerAddressMode::ClampToEdge)
-                                 .setAddressModeV(TiRHI::SamplerAddressMode::ClampToEdge)
-                                 .setAddressModeW(TiRHI::SamplerAddressMode::ClampToEdge)
-                                 .setMinLod(0.0f)
-                                 .setAnisotropyEnabled(false)
-                                 .setDepthCompareEnabled(false)
-                                 .build();
-        if (!success)
+        m_samplerNearestRepeat->getRhiSampler()
+            .setMinFilter(TiRHI::Filter::Nearest)
+            .setMagFilter(TiRHI::Filter::Nearest)
+            .setMipMapFilter(TiRHI::Filter::Nearest)
+            .setAddressModeU(TiRHI::SamplerAddressMode::Repeat)
+            .setAddressModeV(TiRHI::SamplerAddressMode::Repeat)
+            .setAddressModeW(TiRHI::SamplerAddressMode::Repeat)
+            .setMinLod(0.0f)
+            .setAnisotropyEnabled(false)
+            .setDepthCompareEnabled(false);
+        const bool successNearestRepeat = m_samplerNearestRepeat->build();
+
+        m_samplerNearestClamp->getRhiSampler()
+            .setMinFilter(TiRHI::Filter::Nearest)
+            .setMagFilter(TiRHI::Filter::Nearest)
+            .setMipMapFilter(TiRHI::Filter::Nearest)
+            .setAddressModeU(TiRHI::SamplerAddressMode::ClampToEdge)
+            .setAddressModeV(TiRHI::SamplerAddressMode::ClampToEdge)
+            .setAddressModeW(TiRHI::SamplerAddressMode::ClampToEdge)
+            .setMinLod(0.0f)
+            .setAnisotropyEnabled(false)
+            .setDepthCompareEnabled(false);
+        const bool successNearestClamp = m_samplerNearestClamp->build();
+        if (!successNearestRepeat || !successNearestClamp)
         {
             TI_LOG_FATAL(Rendering, "Failed to build sampler");
         }
@@ -76,7 +79,8 @@ namespace Ti::Common
         }
         m_sceneViewDescriptorSet = TiRHI::DescriptorSet{getDevice()};
         if (!m_sceneViewDescriptorSet.setName("SceneViewDescriptorSet")
-                 .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_sceneViewTexture, &m_samplerNearestClamp, 0)
+                 .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_sceneViewTexture,
+                                     &m_samplerNearestClamp->getRhiSampler(), 0)
                  .build())
         {
             TI_LOG_FATAL(Rendering, "Failed to build {}", m_sceneViewDescriptorSet.getName());
@@ -109,18 +113,11 @@ namespace Ti::Common
         m_drawTextureToScreenTriangle = std::move(compilePsoVertexFrag("drawTextureToScreenTriangle.hlsl",
                                                                        L"drawTextureToScreenTriangle.vert.spriv",
                                                                        L"drawTextureToScreenTriangle.pixel.spriv"));
-        if (!getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
-        {
-            m_drawTextureToScreenTriangle.setRenderPassDescritptor(&getSwapChain().getRenderPassDescriptor());
-        }
-        else
-        {
-            m_drawTextureToScreenTriangle.setRenderTarget(&getSwapChain().getCurrentRenderTargets());
-        }
 
         if (!m_drawTextureToScreenTriangle.setName("DrawTextureToScreenTriangle Pipeline")
                  .setDescriptorSetLayoutEntries(std::array{
                      TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_sceneViewDescriptorSet.getBindingsLayout(), 0}})
+                 .setRenderPassDescritptor(&getSwapChain().getRenderPassDescriptor())
                  .build())
         {
             TI_LOG_FATAL(Core, "Failed to build pipeline {}", m_drawTextureToScreenTriangle.getName());

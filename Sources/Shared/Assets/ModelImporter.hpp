@@ -12,6 +12,7 @@ namespace Ti::Rendering
 namespace Ti::Assets
 {
     class StaticMesh;
+    class AssetManager;
 
     class ModelImporter
     {
@@ -20,7 +21,7 @@ namespace Ti::Assets
         ~ModelImporter() = default;
         ModelImporter(const std::filesystem::path& path);
 
-        AssetPtr<StaticMesh> makeStaticMesh(Rendering::RhiThread& rhiThread);
+        AssetPtr<StaticMesh> makeStaticMesh(AssetManager& assetManager, Rendering::RhiThread& rhiThread);
 
     private:
         std::filesystem::path m_path;

@@ -6,10 +6,12 @@
 
 #include <Assets/AssetReference.hpp>
 #include <Assets/Image.hpp>
+#include <Assets/Sampler.hpp>
 
 namespace Ti::Rendering
 {
     class Texture;
+    class RhiThread;
 } // namespace Rendering
 
 namespace Ti::Assets
@@ -20,23 +22,34 @@ namespace Ti::Assets
         ~Texture() = default;
         explicit Texture() = default;
 
-        const AssetWeakRef<const Image>& getImage() const noexcept
+        explicit Texture(Rendering::RhiThread& thread, AssetStrongRef<const Image> image);
+
+        std::shared_ptr<const Rendering::Texture> getTexture() const
         {
-            return m_image;
+            return m_texture;
         }
 
-        Texture& setImage(AssetWeakRef<const Image> image)
+        std::shared_ptr<Rendering::Texture> getTexture()
         {
-            m_image = image;
-            return *this;
+            return m_texture;
         }
 
-        bool build();
+        Sampler* getSampler()
+        {
+            return m_sampler.get();
+        }
+
+        const Sampler* getSampler() const
+        {
+            return m_sampler.get();
+        }
 
     private:
         AssetWeakRef<const Image> m_image;
 
         std::shared_ptr<Rendering::Texture> m_texture;
+
+        std::unique_ptr<Sampler> m_sampler;
     };
 
 } // namespace Ti::Assets

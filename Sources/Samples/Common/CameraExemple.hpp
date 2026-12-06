@@ -8,6 +8,11 @@
 #include <Assets/StaticMesh.hpp>
 #include <future>
 
+namespace Ti::Assets
+{
+    class Sampler;
+}
+
 namespace Ti::Common
 {
     class CameraExemple : public Ti::Common::Exemple
@@ -31,9 +36,9 @@ namespace Ti::Common
 
         Ti::Common::CameraController m_cameraController;
 
-        TiRHI::Sampler m_samplerNearestRepeat;
+        Assets::AssetStrongRef<Assets::Sampler> m_samplerNearestRepeat;
 
-        TiRHI::Sampler m_samplerNearestClamp;
+        Assets::AssetStrongRef<Assets::Sampler> m_samplerNearestClamp;
 
         TiRHI::Texture m_sceneViewTexture;
 

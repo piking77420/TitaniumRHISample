@@ -7,6 +7,7 @@
 namespace Ti::Rendering
 {
     class Material;
+    class RhiThread;
 } // namespace Ti::Rendering
 
 namespace Ti::Assets
@@ -19,7 +20,7 @@ namespace Ti::Assets
         Material();
         ~Material() override;
 
-        Material(AssetWeakRef<const Texture> color);
+        Material(Rendering::RhiThread& rhiThread, AssetWeakRef<const Texture> color);
 
         AssetWeakRef<const Texture> getBaseColor();
 

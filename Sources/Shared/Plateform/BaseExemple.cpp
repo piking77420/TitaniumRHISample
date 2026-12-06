@@ -1,6 +1,7 @@
 #include <Plateform/BaseExemple.hpp>
 #include <Core/Log.hpp>
 #include <utility>
+
 using namespace std::literals;
 namespace Ti::Plateform
 {
@@ -15,6 +16,7 @@ namespace Ti::Plateform
                       static_cast<uint32_t>(m_window.getHeight()), featuresToEnable)
         , m_geometryManager(m_rhiThread)
     {
+
         if (!m_imguiIntegration.build(getDevice(), getWindow(), getSwapChain()))
             TI_LOG_ERROR(Core, "Failed to Init Imgui");
     }
@@ -54,43 +56,30 @@ namespace Ti::Plateform
 
             {
                 TiRHI::TimeStampScope timeStampSwapChain(cmd, "SwapChain Pass");
-                TiRHI::DebugScope _(cmd, "SwapChain Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
+                acquire = {swapChain.acquireNextImage()};
 
-                acquire = {swapChain.acquireNextImage()}; // Important !! it increment image index so all swapchain call
-                                                          // to render target mist be done after
+                TiRHI::DebugScope _(cmd, "SwapChain Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
                 TiRHI::RenderTargets& renderTarget = swapChain.getCurrentRenderTargets();
-                cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::RenderTarget);
 
                 TiRHI::Rect2D renderArea{};
                 renderArea.setExtend(swapChain.getExtend());
-                bool isOk = false;
-                const bool useDynamic = getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering);
-                if (useDynamic)
-                {
-                    const std::array colorTarget = {TiRHI::BeginRendering::ColorTarget{
-                        .loadOp = TiRHI::LoadOp::Clear, .storeOp = TiRHI::StoreOp::Store, .clearColor = {}}};
 
-                    TiRHI::BeginRendering beginRendering;
-                    beginRendering.colorTargets = colorTarget;
-                    beginRendering.renderArea = renderArea;
-                    isOk = cmd.beginRendering(beginRendering, renderTarget);
-                }
-                else
-                {
-                    TiRHI::BeginRenderPass renderPass{};
-                    renderPass.setRenderArea(renderArea)
-                        .setClearColors(std::array<std::array<float, 4>, 1>{AppClearColor});
-                    isOk = cmd.beginRenderPass(renderPass, renderTarget);
-                }
+                std::array<TiRHI::ClearValueColor, 1> clearColor;
+                clearColor[0].color = AppClearColor;
+                TiRHI::BeginRenderPass renderPass{};
+                renderPass.setRenderArea(renderArea).setClearColors(clearColor);
 
-                if (isOk)
+                cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::RenderTarget);
+                if (cmd.beginRenderPass(renderPass, renderTarget))
                 {
                     onSwapChainRenderPass(cmd, swapChain);
+
                     {
                         TiRHI::DebugScope _(cmd, "Imgui Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
                         m_imguiIntegration.record(cmd);
                     }
-                    (useDynamic ? cmd.endRendering() : cmd.endRenderPass());
+
+                    cmd.endRenderPass();
                 }
                 cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::Present);
             }

@@ -10,6 +10,9 @@ namespace Ti::Assets
     public:
         EditorAssetStorage();
         ~EditorAssetStorage() override;
+
+        // Inherited via IAssetStorage
+        std::vector<std::byte> read(Core::UUID id) override;
     };
 
 } // namespace Ti::Assets
