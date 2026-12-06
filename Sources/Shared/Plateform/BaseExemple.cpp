@@ -65,11 +65,10 @@ namespace Ti::Plateform
                 renderArea.setExtend(swapChain.getExtend());
 
                 std::array<std::array<float, 4>, 1> clearColor{AppClearColor};
-                TiRHI::BeginRenderPass renderPass{};
-                renderPass.setRenderArea(renderArea).setClearColors(clearColor);
 
                 cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::RenderTarget);
-                if (cmd.beginRenderPass(renderPass, renderTarget))
+
+                auto recordSwapChainContents = [&]()
                 {
                     onSwapChainRenderPass(cmd, swapChain);
 
@@ -77,8 +76,33 @@ namespace Ti::Plateform
                         TiRHI::DebugScope _(cmd, "Imgui Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
                         m_imguiIntegration.record(cmd);
                     }
+                };
 
-                    cmd.endRenderPass();
+                if (getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
+                {
+                    const std::array colorTargets{TiRHI::BeginRendering::ColorTarget{
+                        .loadOp = TiRHI::LoadOp::Clear,
+                        .storeOp = TiRHI::StoreOp::Store,
+                        .clearColor = AppClearColor}};
+                    TiRHI::BeginRendering beginRendering{};
+                    beginRendering.colorTargets = colorTargets;
+                    beginRendering.renderArea = renderArea;
+
+                    if (cmd.beginRendering(beginRendering, renderTarget))
+                    {
+                        recordSwapChainContents();
+                        cmd.endRendering();
+                    }
+                }
+                else
+                {
+                    TiRHI::BeginRenderPass renderPass{};
+                    renderPass.setRenderArea(renderArea).setClearColors(clearColor);
+                    if (cmd.beginRenderPass(renderPass, renderTarget))
+                    {
+                        recordSwapChainContents();
+                        cmd.endRenderPass();
+                    }
                 }
                 cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::Present);
             }

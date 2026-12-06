@@ -47,7 +47,8 @@ public:
     virtual ~DrawIndirect() = default;
 
     DrawIndirect(std::string name)
-        : Ti::Common::CameraExemple(std::move(name), {TiRHI::AdapterFeatures::DrawIndirect})
+        : Ti::Common::CameraExemple(
+              std::move(name), {TiRHI::AdapterFeatures::DrawIndirect, TiRHI::AdapterFeatures::DynamicRendering})
         , m_indirectDrawBuffer(getDevice())
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
@@ -213,7 +214,29 @@ protected:
             cmd.transitionResource(m_depthTexture, TiRHI::ResourceState::DepthWrite);
 
             TiRHI::DebugScope _(cmd, "Scene Pass"sv, std::array{0.1f, 1.0f, 0.0f, 1.0f});
-            cmd.beginRenderPass(renderPass, m_renderTargets);
+            const bool useDynamicRendering = getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering);
+            bool renderStarted = false;
+            if (useDynamicRendering)
+            {
+                const std::array colorTargets{TiRHI::BeginRendering::ColorTarget{
+                    .loadOp = TiRHI::LoadOp::Clear, .storeOp = TiRHI::StoreOp::Store, .clearColor = AppClearColor}};
+                const TiRHI::BeginRendering::DepthTarget depthTarget{
+                    .loadOp = TiRHI::LoadOp::Clear,
+                    .storeOp = TiRHI::StoreOp::Store,
+                    .clearDepthStencil = clearColorStencil};
+                TiRHI::BeginRendering beginRendering{};
+                beginRendering.colorTargets = colorTargets;
+                beginRendering.depthTarget = &depthTarget;
+                beginRendering.renderArea = renderArea;
+                renderStarted = cmd.beginRendering(beginRendering, m_renderTargets);
+            }
+            else
+            {
+                renderStarted = cmd.beginRenderPass(renderPass, m_renderTargets);
+            }
+
+            if (renderStarted)
+            {
             TiRHI::Viewport viewPort;
             viewPort.setPosition({0, 0}).setExtend(TiRHI::Extend2DF{static_cast<float>(m_renderTargets.getWidth()),
                                                                     static_cast<float>(m_renderTargets.getHeight())});
@@ -236,9 +259,13 @@ protected:
                                    TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{set.getBindingsLayout(), 1}})
                     .setVertexBindingDescription(Ti::Rendering::StaticMesh::getVertexBindingDescription())
                     .setVertexInputAttributeDescription(Ti::Rendering::StaticMesh::getVertexInputAttributeDescription())
-                    .setRenderPassDescritptor(&m_renderPassDescriptor)
                     .setDepthTest(true)
                     .setDepthCompareOp(TiRHI::CompareOp::Less);
+
+                    if (useDynamicRendering)
+                        m_meshPipeline->setRenderTarget(&m_renderTargets);
+                    else
+                        m_meshPipeline->setRenderPassDescritptor(&m_renderPassDescriptor);
 
                 if (!m_meshPipeline->build())
                 {
@@ -313,7 +340,11 @@ protected:
                 }
             }
 
-            cmd.endRenderPass();
+                if (useDynamicRendering)
+                    cmd.endRendering();
+                else
+                    cmd.endRenderPass();
+            }
         }
         cmd.transitionResource(m_sceneViewTexture, TiRHI::ResourceState::ShaderResource);
     }
