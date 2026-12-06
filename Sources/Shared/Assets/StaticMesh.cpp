@@ -18,7 +18,8 @@ namespace Ti::Assets
             m_indices = indices;
             m_sections = sections;
         }
-        m_staticMesh.reset(new Rendering::StaticMesh(rhiThread, getName(), std::move(vertices), std::move(indices)));
+        m_staticMesh.reset(
+            new Rendering::StaticMesh(rhiThread, getName(), std::move(vertices), std::move(indices), m_sections));
     }
 
 } // namespace Ti::Assets

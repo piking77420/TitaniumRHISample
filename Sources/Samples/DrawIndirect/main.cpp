@@ -47,8 +47,9 @@ public:
     virtual ~DrawIndirect() = default;
 
     DrawIndirect(std::string name)
-        : Ti::Common::CameraExemple(
-              std::move(name), {TiRHI::AdapterFeatures::DrawIndirect, TiRHI::AdapterFeatures::DynamicRendering})
+        : Ti::Common::CameraExemple(std::move(name),
+                                    {TiRHI::AdapterFeatures::DrawIndirect, TiRHI::AdapterFeatures::DynamicRendering,
+                                     TiRHI::AdapterFeatures::BindlessDescriptor})
         , m_indirectDrawBuffer(getDevice())
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
@@ -220,10 +221,9 @@ protected:
             {
                 const std::array colorTargets{TiRHI::BeginRendering::ColorTarget{
                     .loadOp = TiRHI::LoadOp::Clear, .storeOp = TiRHI::StoreOp::Store, .clearColor = AppClearColor}};
-                const TiRHI::BeginRendering::DepthTarget depthTarget{
-                    .loadOp = TiRHI::LoadOp::Clear,
-                    .storeOp = TiRHI::StoreOp::Store,
-                    .clearDepthStencil = clearColorStencil};
+                const TiRHI::BeginRendering::DepthTarget depthTarget{.loadOp = TiRHI::LoadOp::Clear,
+                                                                     .storeOp = TiRHI::StoreOp::Store,
+                                                                     .clearDepthStencil = clearColorStencil};
                 TiRHI::BeginRendering beginRendering{};
                 beginRendering.colorTargets = colorTargets;
                 beginRendering.depthTarget = &depthTarget;
@@ -237,108 +237,109 @@ protected:
 
             if (renderStarted)
             {
-            TiRHI::Viewport viewPort;
-            viewPort.setPosition({0, 0}).setExtend(TiRHI::Extend2DF{static_cast<float>(m_renderTargets.getWidth()),
-                                                                    static_cast<float>(m_renderTargets.getHeight())});
-            cmd.setViewPort(viewPort);
+                TiRHI::Viewport viewPort;
+                viewPort.setPosition({0, 0}).setExtend(TiRHI::Extend2DF{
+                    static_cast<float>(m_renderTargets.getWidth()), static_cast<float>(m_renderTargets.getHeight())});
+                cmd.setViewPort(viewPort);
 
-            TiRHI::Rect2D scissors;
-            scissors.setOffset({0, 0}).setExtend(getSwapChain().getExtend());
-            cmd.setScissors(scissors);
+                TiRHI::Rect2D scissors;
+                scissors.setOffset({0, 0}).setExtend(getSwapChain().getExtend());
+                cmd.setScissors(scissors);
 
-            auto createOrGetPipeline = [&](TiRHI::DescriptorSet& set) -> TiRHI::GraphicPipeline&
-            {
-                if (m_meshPipeline.has_value())
-                    return *m_meshPipeline;
-                m_meshPipeline.emplace(
-                    compilePsoVertexFrag("baseColor.hlsl"sv, L"baseColor.vert.spriv", L"baseColor.pixel.spriv"));
+                auto createOrGetPipeline = [&](TiRHI::DescriptorSet& set) -> TiRHI::GraphicPipeline&
+                {
+                    if (m_meshPipeline.has_value())
+                        return *m_meshPipeline;
+                    m_meshPipeline.emplace(
+                        compilePsoVertexFrag("baseColor.hlsl"sv, L"baseColor.vert.spriv", L"baseColor.pixel.spriv"));
 
-                m_meshPipeline->setName("Mesh Pipeline")
-                    .setDescriptorSetLayoutEntries(
-                        std::array{TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_viewSet.getBindingsLayout(), 0},
-                                   TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{set.getBindingsLayout(), 1}})
-                    .setVertexBindingDescription(Ti::Rendering::StaticMesh::getVertexBindingDescription())
-                    .setVertexInputAttributeDescription(Ti::Rendering::StaticMesh::getVertexInputAttributeDescription())
-                    .setDepthTest(true)
-                    .setDepthCompareOp(TiRHI::CompareOp::Less);
+                    m_meshPipeline->setName("Mesh Pipeline")
+                        .setDescriptorSetLayoutEntries(std::array{
+                            TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_viewSet.getBindingsLayout(), 0},
+                            TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{set.getBindingsLayout(), 1}})
+                        .setVertexBindingDescription(Ti::Rendering::StaticMesh::getVertexBindingDescription())
+                        .setVertexInputAttributeDescription(
+                            Ti::Rendering::StaticMesh::getVertexInputAttributeDescription())
+                        .setDepthTest(true)
+                        .setDepthCompareOp(TiRHI::CompareOp::Less);
 
                     if (useDynamicRendering)
                         m_meshPipeline->setRenderTarget(&m_renderTargets);
                     else
                         m_meshPipeline->setRenderPassDescritptor(&m_renderPassDescriptor);
 
-                if (!m_meshPipeline->build())
-                {
-                    TI_LOG_FATAL(Core, "Failed to build pipeline {}", m_meshPipeline->getName());
-                }
-                return *m_meshPipeline;
-            };
-
-            if (auto staticMesh = m_staticMesh.lock())
-            {
-                std::span<const Ti::Assets::AssetWeakRef<Ti::Assets::Material>> materials =
-                    staticMesh->getMaterials(); // if there an render thread make sure to
-                                                // incremeent the counter of share ptr in
-                                                // order to keep alve the ptr
-                cmd.bindPipeline(createOrGetPipeline(materials[0].lock()->getRenderMaterial()->getDescriptorSet()));
-                cmd.bindDescriptorSet(m_viewSet, 0);
-
-                switch (m_drawDriveMethod)
-                {
-                case DrawIndirect::DrawDriveMethod::Cpu:
-                {
-                    if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
+                    if (!m_meshPipeline->build())
                     {
-                        if (std::optional<Ti::Rendering::StaticMesh::DrawCommand> drawCommand =
-                                renderStaticMesh->toDrawCommand())
+                        TI_LOG_FATAL(Core, "Failed to build pipeline {}", m_meshPipeline->getName());
+                    }
+                    return *m_meshPipeline;
+                };
+
+                if (auto staticMesh = m_staticMesh.lock())
+                {
+                    std::span<const Ti::Assets::AssetWeakRef<Ti::Assets::Material>> materials =
+                        staticMesh->getMaterials(); // if there an render thread make sure to
+                                                    // incremeent the counter of share ptr in
+                                                    // order to keep alve the ptr
+                    cmd.bindPipeline(createOrGetPipeline(materials[0].lock()->getRenderMaterial()->getDescriptorSet()));
+                    cmd.bindDescriptorSet(m_viewSet, 0);
+
+                    switch (m_drawDriveMethod)
+                    {
+                    case DrawIndirect::DrawDriveMethod::Cpu:
+                    {
+                        if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
                         {
-
-                            cmd.bindVertexBuffer(0, 0, *drawCommand->vertexBuffer);
-                            cmd.bindIndexBuffer(*drawCommand->indexBuffer, 0, drawCommand->indexType);
-
-                            for (const Ti::Assets::MeshSection& section : staticMesh->getSections())
+                            if (std::optional<Ti::Rendering::StaticMesh::DrawCommand> drawCommand =
+                                    renderStaticMesh->toDrawCommand())
                             {
 
-                                if (auto lockMaterial = materials[section.materialIndex].lock())
-                                {
-                                    if (auto renderMat = lockMaterial->getRenderMaterial())
-                                    {
-                                        cmd.bindDescriptorSet(renderMat->getDescriptorSet(), 1);
-                                    }
-                                    else
-                                    {
-                                        cmd.bindDescriptorSet(m_missingTextureSet, 1);
-                                    }
-                                }
+                                cmd.bindVertexBuffer(0, 0, *drawCommand->vertexBuffer);
+                                cmd.bindIndexBuffer(*drawCommand->indexBuffer, 0, drawCommand->indexType);
 
-                                cmd.drawIndexed(section.indexCount, 1, section.firstIndex, section.vertexOffset, 0);
+                                for (const Ti::Assets::MeshSection& section : staticMesh->getSections())
+                                {
+
+                                    if (auto lockMaterial = materials[section.materialIndex].lock())
+                                    {
+                                        if (auto renderMat = lockMaterial->getRenderMaterial())
+                                        {
+                                            cmd.bindDescriptorSet(renderMat->getDescriptorSet(), 1);
+                                        }
+                                        else
+                                        {
+                                            cmd.bindDescriptorSet(m_missingTextureSet, 1);
+                                        }
+                                    }
+
+                                    cmd.drawIndexed(section.indexCount, 1, section.firstIndex, section.vertexOffset, 0);
+                                }
                             }
                         }
                     }
-                }
-                break;
-                case DrawIndirect::DrawDriveMethod::CpuIndirect:
-                {
-                    if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
+                    break;
+                    case DrawIndirect::DrawDriveMethod::CpuIndirect:
                     {
-                        if (std::optional<Ti::Rendering::StaticMesh::DrawCommand> drawCommand =
-                                renderStaticMesh->toDrawCommand())
+                        if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
                         {
-                            cmd.bindDescriptorSet(m_missingTextureSet, 1);
-                            cmd.bindVertexBuffer(0, 0, *drawCommand->vertexBuffer);
-                            cmd.bindIndexBuffer(*drawCommand->indexBuffer, 0, drawCommand->indexType);
+                            if (std::optional<Ti::Rendering::StaticMesh::DrawCommand> drawCommand =
+                                    renderStaticMesh->toDrawCommand())
+                            {
+                                cmd.bindDescriptorSet(m_missingTextureSet, 1);
+                                cmd.bindVertexBuffer(0, 0, *drawCommand->vertexBuffer);
+                                cmd.bindIndexBuffer(*drawCommand->indexBuffer, 0, drawCommand->indexType);
 
-                            cmd.drawIndexedIndirect(m_indirectDrawBuffer, 0ull, m_drawIndirectCount);
+                                cmd.drawIndexedIndirect(m_indirectDrawBuffer, 0ull, m_drawIndirectCount);
+                            }
                         }
                     }
-                }
-                break;
-                case DrawIndirect::DrawDriveMethod::GpuIndirect:
                     break;
-                default:
-                    break;
+                    case DrawIndirect::DrawDriveMethod::GpuIndirect:
+                        break;
+                    default:
+                        break;
+                    }
                 }
-            }
 
                 if (useDynamicRendering)
                     cmd.endRendering();

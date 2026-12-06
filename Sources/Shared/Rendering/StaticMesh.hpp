@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include <Assets/MeshSection.hpp>
 #include <Titanium/TitaniumHeader.hpp>
 #include <Rendering/GpuResource.hpp>
 #include <Vector3.hpp>
@@ -29,9 +30,8 @@ namespace Ti::Rendering
         };
 
         StaticMesh() = delete;
-        // TODO PUT RHI THREAD IN PARAM AND PER REF IN ORDER TO DESTROY
         explicit StaticMesh(RhiThread& rhiThread, std::string_view staticMeshName, std::vector<Vertex> verticies,
-                            std::vector<uint32_t> indicies);
+                            std::vector<uint32_t> indicies, std::vector<Assets::MeshSection> meshSection);
         ~StaticMesh() override = default;
 
         bool isValid() const;
@@ -99,12 +99,14 @@ namespace Ti::Rendering
         {
             TiRHI::Buffer vertexBuffer;
             TiRHI::Buffer indexBuffer;
+            TiRHI::Buffer meshSectionSSBOBuffer;
             uint32_t indexCount = 0;
             TiRHI::IndexType indexType{};
 
             explicit StaticMeshResource(TiRHI::Device& device, uint32_t newIndexCount, TiRHI::IndexType newType)
                 : vertexBuffer(device)
                 , indexBuffer(device)
+                , meshSectionSSBOBuffer(device)
                 , indexCount(newIndexCount)
                 , indexType(newType)
             {
