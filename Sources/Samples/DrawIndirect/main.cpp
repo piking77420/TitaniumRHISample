@@ -202,11 +202,9 @@ protected:
             TiRHI::Rect2D renderArea{};
             renderArea.setExtend(getSwapChain().getExtend());
 
-            std::array<TiRHI::ClearValueColor, 1> clearColor;
-            clearColor[0].color = AppClearColor;
-
             TiRHI::ClearValueDepthStencil clearColorStencil;
             clearColorStencil.depth = 1.0f;
+            std::array<std::array<float, 4>, 1> clearColor{AppClearColor};
 
             TiRHI::BeginRenderPass renderPass{};
             renderPass.setRenderArea(renderArea).setClearColors(clearColor).setClearDepthStencil(clearColorStencil);
@@ -239,6 +237,7 @@ protected:
                     .setVertexBindingDescription(Ti::Rendering::StaticMesh::getVertexBindingDescription())
                     .setVertexInputAttributeDescription(Ti::Rendering::StaticMesh::getVertexInputAttributeDescription())
                     .setRenderPassDescritptor(&m_renderPassDescriptor)
+                    .setDepthTest(true)
                     .setDepthCompareOp(TiRHI::CompareOp::Less);
 
                 if (!m_meshPipeline->build())

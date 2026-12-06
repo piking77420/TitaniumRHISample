@@ -64,8 +64,7 @@ namespace Ti::Plateform
                 TiRHI::Rect2D renderArea{};
                 renderArea.setExtend(swapChain.getExtend());
 
-                std::array<TiRHI::ClearValueColor, 1> clearColor;
-                clearColor[0].color = AppClearColor;
+                std::array<std::array<float, 4>, 1> clearColor{AppClearColor};
                 TiRHI::BeginRenderPass renderPass{};
                 renderPass.setRenderArea(renderArea).setClearColors(clearColor);
 

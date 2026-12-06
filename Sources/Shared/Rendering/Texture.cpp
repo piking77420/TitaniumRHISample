@@ -38,7 +38,10 @@ namespace Ti::Rendering
         if (!m_texture.setName(std::string(assetsTexture.getName()))
                  .setWidth(static_cast<uint32_t>(loadedImage.width))
                  .setHeight(static_cast<uint32_t>(loadedImage.height))
-                 .setFlags(TiRHI::TextureFlags::CopyDestination | TiRHI::TextureFlags::ShaderResource)
+                 .setFlags(TiRHI::TextureFlags::CopyDestination | TiRHI::TextureFlags::ShaderResource |
+                           TiRHI::TextureFlags::GenerateMipmaps)
+                 .setLevel(
+                     static_cast<uint32_t>(std::floor(std::log2(std::max(loadedImage.width, loadedImage.height)))) + 1)
                  .setFormat(TiRHI::Format::R8G8B8A8UNorm)
                  .setType(TiRHI::TextureType::Texture2D)
                  .build())
@@ -53,7 +56,8 @@ namespace Ti::Rendering
             {
                 command.transitionResource(m_texture, TiRHI::ResourceState::CopyDestination);
                 command.upload2d(m_texture, std::as_bytes(std::span(data.get(), size)));
-                command.transitionResource(m_texture, TiRHI::ResourceState::ShaderResource);
+
+                command.generateMipmaps(m_texture, TiRHI::ResourceState::ShaderResource);
             });
     }
 } // namespace Ti::Rendering

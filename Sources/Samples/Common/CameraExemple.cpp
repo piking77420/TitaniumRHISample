@@ -59,7 +59,7 @@ namespace Ti::Common
 
         success = m_missingTextureSet.setName("MissingTexture Set")
                       .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_misingTexture,
-                                          &m_samplerNearestRepeat->getRhiSampler(), 1)
+                                          &m_samplerNearestRepeat->getRhiSampler(), 0)
                       .build();
 
         if (!success)

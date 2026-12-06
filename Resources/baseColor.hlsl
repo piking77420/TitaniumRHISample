@@ -9,7 +9,8 @@ cbuffer TransformBuffer : register(b1)
 struct VSInput
 {
     float3 position : TEXCOORD0;
-    float2 uv : TEXCOORD1;
+    float3 normal : TEXCOORD1;
+    float2 uv : TEXCOORD2;
 };
 
 struct VSOutput

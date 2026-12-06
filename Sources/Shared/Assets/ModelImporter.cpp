@@ -76,8 +76,7 @@ namespace Ti::Assets
                 if (importedMaterial->Get(AI_MATKEY_NAME, importedName) == AI_SUCCESS && importedName.length > 0)
                     materialName = importedName.C_Str();
 
-                const std::string assetName =
-                    modelPath.stem().string() + "_" + materialName + "_" + std::to_string(i);
+                const std::string assetName = modelPath.stem().string() + "_" + materialName + "_" + std::to_string(i);
                 const std::string imageName = assetName + " Base Color Image";
                 auto imageResult = assetManager.getOrCreate<Assets::Image>(imageName, imageName, imagePath);
                 auto image = std::move(imageResult.first);
@@ -112,7 +111,7 @@ namespace Ti::Assets
 
         const aiScene* scene = importer.ReadFile(
             m_path.string(), aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_JoinIdenticalVertices |
-                                 aiProcess_ImproveCacheLocality | aiProcess_PreTransformVertices);
+                                 aiProcess_ImproveCacheLocality | aiProcess_PreTransformVertices | aiProcess_FlipUVs);
 
         if (!scene || !scene->HasMeshes())
             return {};
