@@ -54,6 +54,42 @@ namespace Ti::Assets
             return assetStrongRef;
         }
 
+        template<AssetsConcept T, typename... Args>
+        std::pair<AssetStrongRef<T>, bool> getOrCreate(std::string_view name, Args&&... args)
+        {
+            std::scoped_lock _(m_lock);
+            const std::string key(name);
+            if (const auto it = m_assetsByName.find(key); it != m_assetsByName.end())
+            {
+                auto existing = std::dynamic_pointer_cast<T>(it->second);
+                if (!existing)
+                {
+                    TI_LOG_ERROR(Assets, "An asset named '{}' exists with a different type", name);
+                    return {};
+                }
+                return {std::move(existing), true};
+            }
+
+            AssetStrongRef<T> assetStrongRef = std::make_shared<T>(std::forward<Args>(args)...);
+            if (assetStrongRef->getName() != name)
+            {
+                TI_LOG_ERROR(Assets, "Created asset name '{}' does not match requested name '{}'",
+                             assetStrongRef->getName(), name);
+                return {};
+            }
+
+            const Core::UUID uid = assetStrongRef->getuid();
+            if (m_assets.contains(uid))
+            {
+                TI_LOG_ERROR(Assets, "An asset with UUID '{}' already exists", uid);
+                return {};
+            }
+
+            m_assets.emplace(uid, assetStrongRef);
+            m_assetsByName.emplace(key, assetStrongRef);
+            return {std::move(assetStrongRef), false};
+        }
+
         template<AssetsConcept T>
         AssetStrongRef<T> get(const Core::UUID& uid)
         {

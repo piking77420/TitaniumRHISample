@@ -1,5 +1,10 @@
 #include <Assets/Material.hpp>
+#include <Assets/Texture.hpp>
+#include <Core/Log.hpp>
 #include <Rendering/Material.hpp>
+#include <Rendering/RhiThread.hpp>
+
+#include <utility>
 
 namespace Ti::Assets
 {
@@ -7,19 +12,33 @@ namespace Ti::Assets
 
     Material::~Material() = default;
 
-    Material::Material(Rendering::RhiThread& rhiThread, AssetWeakRef<const Texture> color)
-        : m_baseColor(color)
-
+    Material::Material(Rendering::RhiThread& rhiThread, std::string name, AssetWeakRef<Texture> color)
+        : Asset(std::move(name))
+        , m_baseColor(color)
     {
-        m_material.reset(new Rendering::Material(rhiThread, getName(), m_baseColor, ));
+        const auto texture = m_baseColor.lock();
+        if (!texture)
+        {
+            TI_LOG_ERROR(Assets, "Material '{}' has no base-color texture", getName());
+            return;
+        }
+
+        Sampler* sampler = texture->getSampler();
+        if (!sampler)
+        {
+            TI_LOG_ERROR(Assets, "Material '{}' has no sampler", getName());
+            return;
+        }
+
+        m_material = std::make_shared<Rendering::Material>(rhiThread, getName(), *texture, sampler->getRhiSampler());
     }
 
-    AssetWeakRef<const Texture> Material::getBaseColor()
+    AssetWeakRef<Texture> Material::getBaseColor() const
     {
         return m_baseColor;
     }
 
-    std::shared_ptr<Material> Material::getRenderMaterial() const
+    std::shared_ptr<Rendering::Material> Material::getRenderMaterial() const
     {
         return m_material;
     }

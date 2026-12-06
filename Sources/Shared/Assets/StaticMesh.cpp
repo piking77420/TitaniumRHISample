@@ -6,9 +6,11 @@ namespace Ti::Assets
 {
     StaticMesh::StaticMesh(Rendering::RhiThread& rhiThread, std::string name,
                            std::vector<Rendering::StaticMesh::Vertex> vertices, std::vector<uint32_t> indices,
-                           std::vector<MeshSection> sections)
+                           std::vector<MeshSection> sections,
+                           std::vector<Assets::AssetWeakRef<Assets::Material>> materials)
         : Asset(std::move(name))
         , m_sections(std::move(sections))
+        , m_materials(std::move(materials))
     {
         if (m_cpuAccesible)
         {

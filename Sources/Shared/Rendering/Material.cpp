@@ -20,6 +20,8 @@ namespace Ti::Rendering
             TI_LOG_ERROR(Rendering, "Failed to build material");
             return;
         }
+
+        // TODO push on rhi thread record
         bool success = m_set.bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &texture->getRhiTexture(), &sampler, 0)
                            .setName(std::string(name))
                            .build();

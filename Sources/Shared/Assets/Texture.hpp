@@ -34,6 +34,11 @@ namespace Ti::Assets
             return m_texture;
         }
 
+        AssetWeakRef<const Image> getImage() const
+        {
+            return m_image;
+        }
+
         Sampler* getSampler()
         {
             return m_sampler.get();

@@ -1,17 +1,23 @@
 #include <Assets/ModelImporter.hpp>
 
 #include <assimp/Importer.hpp>
+#include <assimp/material.h>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 
 #include <Assets/StaticMesh.hpp>
 #include <Assets/MeshSection.hpp>
 #include <Assets/Material.hpp>
+#include <Assets/Image.hpp>
+#include <Assets/Texture.hpp>
+#include <Core/Log.hpp>
 #include <limits>
 #include <vector>
+#include <string>
 #include <Vector3.hpp>
 #include <Vector2.hpp>
 #include <Assets/AssetManager.hpp>
+#include <Rendering/RhiThread.hpp>
 
 namespace Ti::Assets
 {
@@ -27,17 +33,68 @@ namespace Ti::Assets
                 generateMeshSectionFromAssimpNode(*node.mChildren[i], sectionsByMesh, meshSections);
         }
 
-        std::vector<Assets::AssetStrongRef<Assets::Material>> importMaterials(AssetManager& assetManager,
-                                                                              const aiScene* scene)
+        std::vector<Assets::AssetWeakRef<Assets::Material>> importMaterials(AssetManager& assetManager,
+                                                                            Rendering::RhiThread& rhiThread,
+                                                                            const aiScene* scene,
+                                                                            const std::filesystem::path& modelPath)
         {
             if (!scene)
                 return {};
-            std::vector<Assets::AssetStrongRef<Assets::Material>> result;
-            result.reserve(scene->mNumMaterials);
-            for (size_t i = 0; i < scene->mNumMaterials; i++)
+
+            std::vector<Assets::AssetWeakRef<Assets::Material>> result(scene->mNumMaterials);
+            for (unsigned int i = 0; i < scene->mNumMaterials; i++)
             {
-                const aiMaterial* aiMaterial = scene->mMaterials[i];
+                const aiMaterial* importedMaterial = scene->mMaterials[i];
+                if (!importedMaterial || importedMaterial->GetTextureCount(aiTextureType_BASE_COLOR) == 0)
+                    continue;
+
+                aiString texturePath;
+                if (importedMaterial->GetTexture(aiTextureType_BASE_COLOR, 0, &texturePath) != AI_SUCCESS)
+                {
+                    TI_LOG_ERROR(Assets, "Failed to get base-color texture for material index {}", i);
+                    continue;
+                }
+
+                if (scene->GetEmbeddedTexture(texturePath.C_Str()))
+                {
+                    TI_LOG_ERROR(Assets, "Embedded base-color texture '{}' is not supported", texturePath.C_Str());
+                    continue;
+                }
+
+                std::filesystem::path imagePath(texturePath.C_Str());
+                if (imagePath.is_relative())
+                    imagePath = modelPath.parent_path() / imagePath;
+
+                if (!std::filesystem::exists(imagePath))
+                {
+                    TI_LOG_ERROR(Assets, "Base-color texture file '{}' does not exist", imagePath.generic_string());
+                    continue;
+                }
+
+                aiString importedName;
+                std::string materialName = "Material";
+                if (importedMaterial->Get(AI_MATKEY_NAME, importedName) == AI_SUCCESS && importedName.length > 0)
+                    materialName = importedName.C_Str();
+
+                const std::string assetName =
+                    modelPath.stem().string() + "_" + materialName + "_" + std::to_string(i);
+                const std::string imageName = assetName + " Base Color Image";
+                auto imageResult = assetManager.getOrCreate<Assets::Image>(imageName, imageName, imagePath);
+                auto image = std::move(imageResult.first);
+                if (!image)
+                    continue;
+
+                const std::string textureName = imageName + " Texture";
+                auto textureResult = assetManager.getOrCreate<Assets::Texture>(textureName, rhiThread, image);
+                auto texture = std::move(textureResult.first);
+                if (!texture)
+                    continue;
+
+                auto materialResult = assetManager.getOrCreate<Assets::Material>(
+                    assetName, rhiThread, assetName, Assets::AssetWeakRef<Assets::Texture>(texture));
+                result[i] = std::move(materialResult.first);
             }
+            return result;
         }
     }
 
@@ -59,6 +116,8 @@ namespace Ti::Assets
 
         if (!scene || !scene->HasMeshes())
             return {};
+
+        (void)importMaterials(assetManager, rhiThread, scene, m_path);
 
         std::vector<Rendering::StaticMesh::Vertex> vertices;
         std::vector<uint32_t> indices;
@@ -139,8 +198,11 @@ namespace Ti::Assets
         std::vector<MeshSection> meshSections;
         generateMeshSectionFromAssimpNode(*scene->mRootNode, sectionsByMesh, meshSections);
 
+        const std::vector<Assets::AssetWeakRef<Assets::Material>> materials =
+            importMaterials(assetManager, rhiThread, scene, m_path);
+
         return assetManager.create<StaticMesh>(rhiThread, m_path.stem().string(), std::move(vertices),
-                                               std::move(indices), std::move(meshSections));
+                                               std::move(indices), std::move(meshSections), std::move(materials));
     }
 
 } // namespace Ti::Assets

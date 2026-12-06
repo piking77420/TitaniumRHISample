@@ -1,5 +1,7 @@
 #include <Assets/Texture.hpp>
+#include <Core/Log.hpp>
 #include <Rendering/RhiThread.hpp>
+#include <Rendering/Texture.hpp>
 
 #include <utility>
 
@@ -12,9 +14,7 @@ namespace Ti::Assets
                                               image->getPath()))
     {
         m_sampler->build();
-        if (auto imageLocked = m_image.lock())
-        {
-        }
+        m_texture = std::make_shared<Rendering::Texture>(thread, *this);
     }
 
 } // namespace Ti::Assets

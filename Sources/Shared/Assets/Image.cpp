@@ -5,6 +5,8 @@
 
 #include <Io/File.hpp>
 
+#include <utility>
+
 namespace Ti::Assets
 {
     Image::Image() = default;
@@ -16,7 +18,12 @@ namespace Ti::Assets
     {
     }
 
-    auto Image::load() -> ImageLoaded
+    Image::Image(std::string name, const std::filesystem::path& path)
+        : Asset(std::move(name), path)
+    {
+    }
+
+    auto Image::load() const -> ImageLoaded
     {
         if (getPath().empty())
             return {};

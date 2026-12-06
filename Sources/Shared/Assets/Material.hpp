@@ -4,6 +4,8 @@
 #include <Assets/AssetReference.hpp>
 #include <Assets/Asset.hpp>
 
+#include <string>
+
 namespace Ti::Rendering
 {
     class Material;
@@ -20,16 +22,16 @@ namespace Ti::Assets
         Material();
         ~Material() override;
 
-        Material(Rendering::RhiThread& rhiThread, AssetWeakRef<const Texture> color);
+        Material(Rendering::RhiThread& rhiThread, std::string name, AssetWeakRef<Texture> color);
 
-        AssetWeakRef<const Texture> getBaseColor();
+        AssetWeakRef<Texture> getBaseColor() const;
 
-        std::shared_ptr<Material> getRenderMaterial() const;
+        std::shared_ptr<Rendering::Material> getRenderMaterial() const;
 
     private:
-        AssetWeakRef<const Texture> m_baseColor;
+        AssetWeakRef<Texture> m_baseColor;
 
-        std::shared_ptr<Material> m_material;
+        std::shared_ptr<Rendering::Material> m_material;
     };
 
 } // namespace Ti::Assets

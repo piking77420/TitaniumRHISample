@@ -1,5 +1,5 @@
-Texture2D<float4> colorTexture : register(t0);
-SamplerState colorSampler : register(s0);
+Texture2D<float4> colorTexture : register(t0, space1);
+SamplerState colorSampler : register(s0, space1);
 
 cbuffer TransformBuffer : register(b1)
 {

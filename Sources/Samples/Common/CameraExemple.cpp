@@ -7,26 +7,65 @@
 #include <Assets/Texture.hpp>
 #include <Assets/Sampler.hpp>
 
+struct FrameConstantBuffer
+{
+    MathLib::Matrix4x4f wvp;
+} frameConstantBuffer;
+
 namespace Ti::Common
 {
 
     CameraExemple::CameraExemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable)
         : Ti::Common::Exemple(std::move(name), std::move(featuresToEnable))
         , m_sceneViewTexture(getDevice())
+        , m_rootConstantBuffer(getDevice())
+        , m_viewSet(getDevice())
         , m_sceneViewDescriptorSet(getDevice())
         , m_drawTextureToScreenTriangle(getDevice())
         , m_misingTexture(getDevice())
-
+        , m_missingTextureSet(getDevice())
     {
         m_camera.setNear(0.1f).setFar(1000.0f).setFov(1.39626f);
         m_camera.setAspectRatio(static_cast<float>(getWindow().getWidth()) /
                                 static_cast<float>(getWindow().getHeight()));
         m_camera.handleDirty();
 
+        bool success = m_rootConstantBuffer.setName("ConstantBuffer")
+                           .setMemoryType(TiRHI::BufferMemoryType::Upload)
+                           .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
+                           .setUsage(TiRHI::BufferUsage::Constant)
+                           .setSize(getDevice().alignConstantBuffer(sizeof(frameConstantBuffer)))
+                           .build();
+
+        if (!success)
+        {
+            TI_LOG_FATAL(Rendering, "Failed to build ConstantBuffer Buffer");
+            return;
+        }
+
         setupSampler();
         setupSceneView();
         setupDrawSceneViewPipeline();
         setupMissingTexture();
+
+        success = m_viewSet.setName("View Set")
+                      .bindConstantBuffer(TiRHI::ShaderStageFlags::Vertex, &m_rootConstantBuffer, 1)
+                      .build();
+
+        if (!success)
+        {
+            TI_LOG_FATAL(Rendering, "Failed to build descriptor set");
+        }
+
+        success = m_missingTextureSet.setName("MissingTexture Set")
+                      .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_misingTexture,
+                                          &m_samplerNearestRepeat->getRhiSampler(), 1)
+                      .build();
+
+        if (!success)
+        {
+            TI_LOG_FATAL(Rendering, "Failed to build descriptor set");
+        }
     }
 
     void CameraExemple::setupSampler()
@@ -311,12 +350,13 @@ namespace Ti::Common
     CameraExemple::loadAsyncStaticMesh(const std::filesystem::path& path)
     {
         return std::async(std::launch::async,
-                          [path = path, &rhiThread = getRhiThread()]() mutable -> Assets::AssetPtr<Assets::StaticMesh>
+                          [path = path, &assetManager = getAssetManager(),
+                           &rhiThread = getRhiThread()]() mutable -> Assets::AssetPtr<Assets::StaticMesh>
                           {
                               using namespace std::chrono_literals;
 
                               Assets::ModelImporter modelLoad(path);
-                              auto staticMesh = modelLoad.makeStaticMesh(rhiThread);
+                              auto staticMesh = modelLoad.makeStaticMesh(assetManager, rhiThread);
                               if (!staticMesh)
                               {
                                   TI_LOG_FATAL(Plateform, "Failed to load mesh {}", path.generic_string());

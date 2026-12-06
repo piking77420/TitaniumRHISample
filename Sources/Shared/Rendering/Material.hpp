@@ -4,6 +4,11 @@
 #include <Rendering/GpuResource.hpp>
 #include <Titanium/TitaniumHeader.hpp>
 
+namespace Ti::Assets
+{
+    class Texture;
+} // Texture
+
 namespace Ti::Rendering
 {
     class Texture;
@@ -14,6 +19,11 @@ namespace Ti::Rendering
         Material() = delete;
         Material(RhiThread& rhiThread, std::string_view name, Assets::Texture& assetsTexture, TiRHI::Sampler& sampler);
         ~Material() override;
+
+        TiRHI::DescriptorSet& getDescriptorSet()
+        {
+            return m_set;
+        }
 
     private:
         TiRHI::DescriptorSet m_set;

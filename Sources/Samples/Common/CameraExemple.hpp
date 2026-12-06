@@ -34,6 +34,10 @@ namespace Ti::Common
     protected:
         Ti::Core::Camera m_camera;
 
+        TiRHI::Buffer m_rootConstantBuffer;
+
+        TiRHI::DescriptorSet m_viewSet;
+
         Ti::Common::CameraController m_cameraController;
 
         Assets::AssetStrongRef<Assets::Sampler> m_samplerNearestRepeat;
@@ -49,6 +53,8 @@ namespace Ti::Common
         uint32_t m_drawIndirectCount = 0;
 
         TiRHI::Texture m_misingTexture;
+
+        TiRHI::DescriptorSet m_missingTextureSet;
 
         void setupSampler();
 

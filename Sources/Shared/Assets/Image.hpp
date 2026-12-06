@@ -2,6 +2,7 @@
 #define TITANIUM_SAMPLE_ASSETS_IMAGE_H
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <filesystem>
 
@@ -15,6 +16,7 @@ namespace Ti::Assets
         Image();
         virtual ~Image();
         Image(const std::filesystem::path& path);
+        Image(std::string name, const std::filesystem::path& path);
 
         struct ImageLoaded
         {
@@ -30,7 +32,7 @@ namespace Ti::Assets
         };
 
         // TODO Return future
-        auto load() -> ImageLoaded;
+        auto load() const -> ImageLoaded;
 
     private:
     };
