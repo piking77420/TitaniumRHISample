@@ -34,11 +34,6 @@ using namespace std::literals;
 using namespace Ti::ShaderCompiler;
 namespace fs = std::filesystem;
 
-struct FrameConstantBuffer
-{
-    MathLib::Matrix4x4f wvp;
-} frameConstantBuffer;
-
 struct Vertex
 {
     MathLib::Vector3f position;
@@ -112,15 +107,17 @@ public:
         , m_renderPassDescriptor(getDevice())
         , m_vertexBuffer(getDevice())
         , m_indexBuffer(getDevice())
-        , m_rootConstantBuffer(getDevice())
         , m_cubeSet(getDevice())
         , m_cubePipeline(getDevice())
     {
-        setupSceneRenderPass();
-        setupVertexDescription();
-        setupBuffer();
-        setupDescriptorSet();
-        setupPipeline();
+        pushRhiCommand([this](Ti::Rendering::RhiThread& thread)
+            {
+                setupSceneRenderPass();
+                setupVertexDescription();
+                setupBuffer();
+                setupDescriptorSet();
+                setupPipeline();
+            });
     }
 
 protected:
@@ -133,8 +130,6 @@ protected:
     TiRHI::Buffer m_vertexBuffer;
 
     TiRHI::Buffer m_indexBuffer;
-
-    TiRHI::Buffer m_rootConstantBuffer;
 
     TiRHI::DescriptorSet m_cubeSet;
 
@@ -171,6 +166,7 @@ protected:
 
     void onRender()
     {
+        CameraExemple::onRender();
         const float aspect = static_cast<float>(getWindow().getWidth()) / static_cast<float>(getWindow().getHeight());
         const MathLib::Matrix4x4f projection = Ti::Core::Math::perspectiveRH(1.39626f, aspect, 0.1f, 1000.0f);
         assert(projection == m_camera.getProjection());
@@ -194,8 +190,7 @@ protected:
             TiRHI::Rect2D renderArea{};
             renderArea.setExtend({m_renderTargets.getWidth(), m_renderTargets.getHeight()});
 
-            std::array<TiRHI::ClearValueColor, 1> clearColor;
-            clearColor[0].color = AppClearColor;
+            std::array<std::array<float, 4>, 1> clearColor = {AppClearColor};
 
             TiRHI::ClearValueDepthStencil clearColorStencil;
             clearColorStencil.depth = 1.0f;
@@ -299,6 +294,7 @@ protected:
             .setVertexBindingDescription(m_vertexBindingDescription)
             .setVertexInputAttributeDescription(m_vertexInputAttributeDescription)
             .setRenderPassDescritptor(&m_renderPassDescriptor)
+            .setDepthTest(true)
             .setDepthCompareOp(TiRHI::CompareOp::Less);
 
         if (!m_cubePipeline.build())
@@ -311,7 +307,8 @@ protected:
     {
         const bool success =
             m_cubeSet.setName("Cube Set")
-                .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_misingTexture, &m_samplerNearestRepeat, 0)
+                                 .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_misingTexture,
+                                                     &m_samplerNearestRepeat->getRhiSampler(), 0)
                 .bindConstantBuffer(TiRHI::ShaderStageFlags::Vertex, &m_rootConstantBuffer, 1)
                 .build();
 
@@ -365,19 +362,6 @@ protected:
                                      std::as_bytes(std::span(indicesToUpload.data(), indicesToUpload.size())));
                 command.transitionResource(m_indexBuffer, TiRHI::ResourceState::IndexBuffer);
             });
-
-        success = m_rootConstantBuffer.setName("ConstantBuffer")
-                      .setMemoryType(TiRHI::BufferMemoryType::Upload)
-                      .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
-                      .setUsage(TiRHI::BufferUsage::Constant)
-                      .setSize(getDevice().alignConstantBuffer(sizeof(frameConstantBuffer)))
-                      .build();
-
-        if (!success)
-        {
-            TI_LOG_FATAL(Rendering, "Failed to build ConstantBuffer Buffer");
-            return;
-        }
     }
 };
 

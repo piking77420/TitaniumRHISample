@@ -6,6 +6,8 @@
 #include <filesystem>
 
 #include <Titanium/TitaniumHeader.hpp>
+#include <Assets/Image.hpp>
+#include <Assets/AssetReference.hpp>
 #include <Rendering/GpuResource.hpp>
 
 namespace Ti::Assets
@@ -20,7 +22,7 @@ namespace Ti::Rendering
     {
     public:
         virtual ~Texture() = default;
-        Texture(RhiThread& rhiThread, const Assets::Texture& assetsTexture);
+        Texture(RhiThread& rhiThread, Assets::AssetWeakRef<const Assets::Image> image, std::string name);
 
         TiRHI::Texture& getRhiTexture()
         {

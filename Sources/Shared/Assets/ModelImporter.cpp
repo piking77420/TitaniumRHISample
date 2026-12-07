@@ -41,9 +41,18 @@ namespace Ti::Assets
             if (!scene)
                 return {};
 
+            Assets::AssetStrongRef samplerNearestRepeat = assetManager.get<Ti::Assets::Sampler>("SamplerNearestRepeat");
+            Assets::AssetStrongRef samplerNearestClamp = assetManager.get<Ti::Assets::Sampler>("SamplerNearestClamp");
+            if (!samplerNearestRepeat || !samplerNearestClamp)
+            {
+                TI_LOG_FATAL(Assets, "Failed to get Sampler {}",
+                             !samplerNearestRepeat ? samplerNearestClamp->getName() : samplerNearestRepeat->getName());
+            }
+
             std::vector<Assets::AssetWeakRef<Assets::Material>> result(scene->mNumMaterials);
             for (unsigned int i = 0; i < scene->mNumMaterials; i++)
             {
+                
                 const aiMaterial* importedMaterial = scene->mMaterials[i];
                 if (!importedMaterial || importedMaterial->GetTextureCount(aiTextureType_BASE_COLOR) == 0)
                     continue;
@@ -90,7 +99,8 @@ namespace Ti::Assets
                     continue;
 
                 auto materialResult = assetManager.getOrCreate<Assets::Material>(
-                    assetName, rhiThread, assetName, Assets::AssetWeakRef<Assets::Texture>(texture));
+                    assetName, rhiThread, assetName, Assets::AssetWeakRef<Assets::Texture>(texture),
+                    samplerNearestRepeat);
                 result[i] = std::move(materialResult.first);
             }
             return result;
@@ -116,7 +126,8 @@ namespace Ti::Assets
         if (!scene || !scene->HasMeshes())
             return {};
 
-        (void)importMaterials(assetManager, rhiThread, scene, m_path);
+        const std::vector<Assets::AssetWeakRef<Assets::Material>> materials = importMaterials(assetManager, rhiThread, scene,
+                                                                                  m_path);
 
         std::vector<Rendering::StaticMesh::Vertex> vertices;
         std::vector<uint32_t> indices;
@@ -196,9 +207,6 @@ namespace Ti::Assets
 
         std::vector<MeshSection> meshSections;
         generateMeshSectionFromAssimpNode(*scene->mRootNode, sectionsByMesh, meshSections);
-
-        const std::vector<Assets::AssetWeakRef<Assets::Material>> materials =
-            importMaterials(assetManager, rhiThread, scene, m_path);
 
         return assetManager.create<StaticMesh>(rhiThread, m_path.stem().string(), std::move(vertices),
                                                std::move(indices), std::move(meshSections), std::move(materials));

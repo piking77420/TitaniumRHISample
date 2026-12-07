@@ -6,6 +6,7 @@
 #include <Core/Camera.hpp>
 #include <Assets/AssetReference.hpp>
 #include <Assets/StaticMesh.hpp>
+#include <Assets/Sampler.hpp>
 #include <future>
 
 namespace Ti::Assets

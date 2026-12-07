@@ -31,13 +31,18 @@ namespace Ti::Plateform
         // m_device.wait();
         const uint32_t width = static_cast<uint32_t>(m_window.getWidth());
         const uint32_t height = static_cast<uint32_t>(m_window.getHeight());
-        m_rhiThread.pushRhiCommand(
-            [width, height](Rendering::RhiThread& thread)
-            {
-                if (!thread.getSwapChain().setWidth(width).setHeight(height).recreateSwapChain(thread.getSurface()))
-                    TI_LOG_ERROR(RHI, "Failed to recreate swap chain after resize");
-            });
-        m_rhiThread.consumeCommands();
+
+        {
+            std::scoped_lock _(getRhiThread().lock());
+            m_rhiThread.pushRhiCommand(
+                [width, height](Rendering::RhiThread& thread)
+                {
+                    if (!thread.getSwapChain().setWidth(width).setHeight(height).recreateSwapChain(thread.getSurface()))
+                        TI_LOG_ERROR(RHI, "Failed to recreate swap chain after resize");
+                });
+            // consume imidiate
+            m_rhiThread.consumeCommands();
+        }
         onResizeWindow();
     }
 
@@ -50,7 +55,6 @@ namespace Ti::Plateform
         std::optional<TiRHI::AcquiredFrame> acquire;
         {
             TiRHI::TimeStampScope frameTimeStamp(cmd, "Frame");
-
             m_rhiThread.consumeOnRecordRhiCommands();
             onRecord(cmd, swapChain);
 
@@ -133,7 +137,12 @@ namespace Ti::Plateform
             m_imguiIntegration.newFrame();
             handleResize();
             update();
+
+
+            // Could on other thread for sake of simplicty of exemple only assets are loaded async
+            // but you could put this scope on his own thread
             {
+                std::scoped_lock _(m_rhiThread.lock());
                 m_rhiThread.consumeCommands();
                 TiRHI::Device& device = getDevice();
                 TiRHI::SwapChain& swapChain = getSwapChain();

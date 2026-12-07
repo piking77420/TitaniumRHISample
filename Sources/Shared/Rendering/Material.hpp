@@ -1,12 +1,15 @@
 #ifndef TITANIUM_SAMPLE_RENDERING_MATERIAL_H
 #define TITANIUM_SAMPLE_RENDERING_MATERIAL_H
 
+#include <string_view>
+
 #include <Rendering/GpuResource.hpp>
 #include <Titanium/TitaniumHeader.hpp>
 
 namespace Ti::Assets
 {
     class Texture;
+    class Sampler;
 } // Texture
 
 namespace Ti::Rendering
@@ -17,7 +20,7 @@ namespace Ti::Rendering
     {
     public:
         Material() = delete;
-        Material(RhiThread& rhiThread, std::string_view name, Assets::Texture& assetsTexture, TiRHI::Sampler& sampler);
+        Material(RhiThread& rhiThread, std::string_view name, Assets::Texture& assetsTexture, Assets::Sampler& sampler);
         ~Material() override;
 
         TiRHI::DescriptorSet& getDescriptorSet()

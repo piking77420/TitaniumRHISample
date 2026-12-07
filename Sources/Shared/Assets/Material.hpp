@@ -10,11 +10,13 @@ namespace Ti::Rendering
 {
     class Material;
     class RhiThread;
+    class Sampler;
 } // namespace Ti::Rendering
 
 namespace Ti::Assets
 {
     class Texture;
+    class Sampler;
 
     class Material : public Asset
     {
@@ -22,7 +24,7 @@ namespace Ti::Assets
         Material();
         ~Material() override;
 
-        Material(Rendering::RhiThread& rhiThread, std::string name, AssetWeakRef<Texture> color);
+        Material(Rendering::RhiThread& rhiThread, std::string name, AssetWeakRef<Texture> color, AssetWeakRef<Sampler> sampler);
 
         AssetWeakRef<Texture> getBaseColor() const;
 

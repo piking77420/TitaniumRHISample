@@ -54,12 +54,22 @@ public:
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
+        , m_bindlessMaterialSet(getDevice())
     {
         const fs::path meshPath = fs::path(TITANIUM_RESOURCE_DIR) / "Sponza/glTF/Sponza.gltf";
         m_meshToLoad = loadAsyncStaticMesh(meshPath);
+        std::scoped_lock _(getRhiThread().lock());
+        pushRhiCommand([this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread) 
+            {
+                setupSceneRenderPass();
 
-        setupSceneRenderPass();
-        setupPipeline();
+                const bool success = m_bindlessMaterialSet.setFlag(TiRHI::DescriptorSetFlag::BindLess).setName("Bindless Material Descriptor").build();
+                if (!success)
+                {
+                    TI_LOG_FATAL(Core, "Failed to build {}", m_bindlessMaterialSet.getName());
+                }
+
+            });
     }
 
 protected:
@@ -90,16 +100,25 @@ protected:
 
     MathLib::Vector3f m_meshScaling = MathLib::Vector3f(1.f, 1.f, 1.f);
 
+    TiRHI::DescriptorSet m_bindlessMaterialSet; // set will be accessible with non uniform indexing
+
     void onResizeWindow() final
     {
         CameraExemple::onResizeWindow();
-        setupSceneRenderPass();
+
+        {
+            std::scoped_lock _(getRhiThread().lock());
+            pushRhiCommand(
+                [this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread)
+                {
+                    setupSceneRenderPass();
+
+                });
+        }
     }
 
-    void onUpdate() final
+    void onUpdateMeshLoaded()
     {
-        CameraExemple::onUpdate();
-
         if (m_meshToLoad && m_meshToLoad->valid() && m_meshToLoad->valid() &&
             m_meshToLoad->wait_for(0ms) == std::future_status::ready)
         {
@@ -146,7 +165,12 @@ protected:
                 m_meshToLoad.reset();
             }
         }
+    }
 
+    void onUpdate() final
+    {
+        CameraExemple::onUpdate();
+        onUpdateMeshLoaded();
         ImGui::Begin(std::string(getName()).c_str());
 
         // Draw Method
@@ -391,10 +415,6 @@ protected:
         {
             TI_LOG_FATAL(Rendering, "Failed to build {}", m_renderTargets.getName());
         }
-    }
-
-    void setupPipeline()
-    {
     }
 };
 

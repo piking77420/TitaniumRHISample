@@ -59,7 +59,6 @@ namespace Ti::Rendering
 
         void pushRhiCommand(RhiCommand rhiCommand)
         {
-            std::scoped_lock _(m_lock);
             m_rhiCommands.push_back(std::move(rhiCommand));
         }
 
@@ -67,11 +66,15 @@ namespace Ti::Rendering
 
         void pushOnRecordCommand(RhiOnRecordCommand rhiCommand)
         {
-            std::scoped_lock _(m_lock);
             m_rhiCommandOnRecord.push_back(std::move(rhiCommand));
         }
 
         void consumeOnRecordRhiCommands();
+
+        std::mutex& lock()
+        {
+            return m_lock;
+        }
 
     private:
         static constexpr size_t ImageCount = 2;

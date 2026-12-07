@@ -39,22 +39,10 @@ namespace Ti::Assets
             return m_image;
         }
 
-        Sampler* getSampler()
-        {
-            return m_sampler.get();
-        }
-
-        const Sampler* getSampler() const
-        {
-            return m_sampler.get();
-        }
-
     private:
         AssetWeakRef<const Image> m_image;
 
         std::shared_ptr<Rendering::Texture> m_texture;
-
-        std::unique_ptr<Sampler> m_sampler;
     };
 
 } // namespace Ti::Assets

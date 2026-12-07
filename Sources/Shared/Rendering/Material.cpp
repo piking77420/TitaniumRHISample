@@ -1,6 +1,7 @@
 #include <Rendering/Material.hpp>
 #include <Assets/Texture.hpp>
 #include <Core/Log.hpp>
+#include <Assets/Sampler.hpp>
 #include <Rendering/RhiThread.hpp>
 #include <Rendering/Texture.hpp>
 
@@ -8,27 +9,34 @@ namespace Ti::Rendering
 {
 
     Material::Material(RhiThread& rhiThread, std::string_view name, Assets::Texture& assetsTexture,
-                       TiRHI::Sampler& sampler)
+                       Assets::Sampler& sampler)
         : GpuResource(rhiThread)
         , m_set(rhiThread.getDevice())
     {
 
         std::shared_ptr<Rendering::Texture> texture = assetsTexture.getTexture();
-        if (!texture || !texture->getRhiTexture().isValid())
+        if (!texture)
         {
-        failed_exit:
             TI_LOG_ERROR(Rendering, "Failed to build material");
             return;
         }
 
-        // TODO push on rhi thread record
-        bool success = m_set.bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &texture->getRhiTexture(), &sampler, 0)
-                           .setName(std::string(name))
-                           .build();
-        if (!success)
-        {
-            goto failed_exit;
-        }
+       std::scoped_lock _(rhiThread.lock());
+
+        rhiThread.pushRhiCommand(
+            [this, nameString = std::string(name), texture = texture,
+             &sampler = sampler.getRhiSampler()](RhiThread& rhiThread) 
+            {
+                // TODO push on rhi thread record
+                const bool success =
+                    m_set.bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &texture->getRhiTexture(), &sampler, 0)
+                        .setName(nameString)
+                        .build();
+                if (!success)
+                {
+                    TI_LOG_ERROR(Rendering, "Failed to build material descriptor set");
+                }
+            });
     }
     Material::~Material() = default;
 

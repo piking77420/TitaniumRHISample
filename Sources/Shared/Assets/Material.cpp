@@ -12,7 +12,8 @@ namespace Ti::Assets
 
     Material::~Material() = default;
 
-    Material::Material(Rendering::RhiThread& rhiThread, std::string name, AssetWeakRef<Texture> color)
+    Material::Material(Rendering::RhiThread& rhiThread, std::string name, AssetWeakRef<Texture> color,
+                       AssetWeakRef<Sampler> sampler)
         : Asset(std::move(name))
         , m_baseColor(color)
     {
@@ -23,14 +24,13 @@ namespace Ti::Assets
             return;
         }
 
-        Sampler* sampler = texture->getSampler();
-        if (!sampler)
+        const auto sampl = sampler.lock();
+        if (!sampl)
         {
             TI_LOG_ERROR(Assets, "Material '{}' has no sampler", getName());
             return;
         }
-
-        m_material = std::make_shared<Rendering::Material>(rhiThread, getName(), *texture, sampler->getRhiSampler());
+        m_material = std::make_shared<Rendering::Material>(rhiThread, getName(), *texture, *sampl);
     }
 
     AssetWeakRef<Texture> Material::getBaseColor() const

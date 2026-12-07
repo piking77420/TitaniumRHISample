@@ -18,9 +18,9 @@ namespace Ti::Assets
     {
     public:
         Sampler() = delete;
-        Sampler(Rendering::RhiThread& rhiThread, std::string name, std::filesystem::path path = {});
+        Sampler(Rendering::RhiThread& rhiThread, std::string name,
+                std::move_only_function<void(TiRHI::Sampler&)> samplerCreateFunc, std::filesystem::path path = {});
 
-        bool build();
 
         TiRHI::Sampler& getRhiSampler()
         {

@@ -28,6 +28,9 @@ namespace Ti::Rendering
                 return;
             }
         }
+
+        std::scoped_lock _(rhiThread.lock());
+
         // may delete this class in order to copy shared in place of this
         rhiThread.pushRhiCommand(
             [this, name = std::string(staticMeshName), indexCount = indices.size(),
