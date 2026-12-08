@@ -36,8 +36,7 @@ namespace Ti::Common
             getRhiThread().pushRhiCommand(
                 [this](Rendering::RhiThread& thread)
                 {
-                    bool success = m_rootConstantBuffer.setName("ConstantBuffer")
-                                       .setMemoryType(TiRHI::BufferMemoryType::Upload)
+                    const bool success = m_rootConstantBuffer.setName("ConstantBuffer")
                                        .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
                                        .setUsage(TiRHI::BufferUsage::Constant)
                                        .setSize(getDevice().alignConstantBuffer(sizeof(frameConstantBuffer)))
@@ -176,8 +175,7 @@ namespace Ti::Common
                                          L"drawTextureToScreenTriangle.pixel.spriv"));
 
                 m_drawTextureToScreenTriangle.setName("DrawTextureToScreenTriangle Pipeline")
-                    .setDescriptorSetLayoutEntries(std::array{TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{
-                        m_sceneViewDescriptorSet.getBindingsLayout(), 0}});
+                    .setDescriptorSetLayoutEntries(std::array{m_sceneViewDescriptorSet.asEntry(0)});
 
                 if (getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
                     m_drawTextureToScreenTriangle.setRenderTarget(&getSwapChain().getCurrentRenderTargets());

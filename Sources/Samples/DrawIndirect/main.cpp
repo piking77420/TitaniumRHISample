@@ -48,8 +48,7 @@ public:
 
     DrawIndirect(std::string name)
         : Ti::Common::CameraExemple(std::move(name),
-                                    {TiRHI::AdapterFeatures::DrawIndirect, TiRHI::AdapterFeatures::DynamicRendering,
-                                     TiRHI::AdapterFeatures::BindlessDescriptor})
+                                    {TiRHI::AdapterFeatures::DrawIndirect, TiRHI::AdapterFeatures::DynamicRendering})
         , m_indirectDrawBuffer(getDevice())
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
@@ -62,12 +61,6 @@ public:
         pushRhiCommand([this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread) 
             {
                 setupSceneRenderPass();
-
-                const bool success = m_bindlessMaterialSet.setFlag(TiRHI::DescriptorSetFlag::BindLess).setName("Bindless Material Descriptor").build();
-                if (!success)
-                {
-                    TI_LOG_FATAL(Core, "Failed to build {}", m_bindlessMaterialSet.getName());
-                }
 
             });
     }
@@ -129,7 +122,6 @@ protected:
                 if (!m_indirectDrawBuffer
                     .setName(std::format("Indirect Draw Buffer {}", staticMesh->getName()))
                     .setSize(sizeof(TiRHI::DrawIndexedIndirectCommand) * meshSection.size())
-                    .setMemoryType(TiRHI::BufferMemoryType::Default)
                     .setUpdateMode(TiRHI::BufferUpdateMode::Static)
                     .setUsage(TiRHI::BufferUsage::CopyDestination | TiRHI::BufferUsage::Indirect)
                     .build())
@@ -276,11 +268,9 @@ protected:
                         return *m_meshPipeline;
                     m_meshPipeline.emplace(
                         compilePsoVertexFrag("baseColor.hlsl"sv, L"baseColor.vert.spriv", L"baseColor.pixel.spriv"));
-
+                    ;
                     m_meshPipeline->setName("Mesh Pipeline")
-                        .setDescriptorSetLayoutEntries(std::array{
-                            TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_viewSet.getBindingsLayout(), 0},
-                            TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{set.getBindingsLayout(), 1}})
+                        .setDescriptorSetLayoutEntries(std::array{m_viewSet.asEntry(0), set.asEntry(1)})
                         .setVertexBindingDescription(Ti::Rendering::StaticMesh::getVertexBindingDescription())
                         .setVertexInputAttributeDescription(
                             Ti::Rendering::StaticMesh::getVertexInputAttributeDescription())

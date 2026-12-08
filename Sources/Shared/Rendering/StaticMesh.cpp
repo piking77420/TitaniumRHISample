@@ -41,7 +41,6 @@ namespace Ti::Rendering
                                              TiRHI::IndexType::UInt32);
 
                 if (!m_staticMeshResource->vertexBuffer.setName(name + " VertexBuffer")
-                         .setMemoryType(TiRHI::BufferMemoryType::Default)
                          .setUpdateMode(TiRHI::BufferUpdateMode::Static)
                          .setUsage(TiRHI::BufferUsage::Vertex | TiRHI::BufferUsage::CopyDestination)
                          .setSize(vertexBufferSize)
@@ -51,7 +50,6 @@ namespace Ti::Rendering
                 }
 
                 if (!m_staticMeshResource->indexBuffer.setName(name + " IndexBuffer")
-                         .setMemoryType(TiRHI::BufferMemoryType::Default)
                          .setUpdateMode(TiRHI::BufferUpdateMode::Static)
                          .setUsage(TiRHI::BufferUsage::Index | TiRHI::BufferUsage::CopyDestination)
                          .setSize(indexBufferSize)
@@ -61,7 +59,6 @@ namespace Ti::Rendering
                 }
 
                 if (!m_staticMeshResource->meshSectionSSBOBuffer.setName(name + " IndexBuffer")
-                         .setMemoryType(TiRHI::BufferMemoryType::Default)
                          .setUpdateMode(TiRHI::BufferUpdateMode::Static)
                          .setUsage(TiRHI::BufferUsage::Structured | TiRHI::BufferUsage::CopyDestination)
                          .setSize(meshSectionBufferSize)

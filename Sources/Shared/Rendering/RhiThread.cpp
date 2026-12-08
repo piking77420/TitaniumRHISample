@@ -61,7 +61,7 @@ namespace Ti::Rendering
                 .setFeaturesEnable(featuresToEnable)
                 .build(m_surface, m_rhi.getAdapters());
         TI_LOG_INFO(Core, "Device Choosen : {}",  m_device.getSourceAdapter(m_rhi).getName());
-        // clang-format
+        // clang-format on
 
 
          // clang-format off
@@ -72,7 +72,7 @@ namespace Ti::Rendering
             .setVsync(true)
             .setImageCount(ImageCount)
             .build(m_surface);
-         // clang-format
+         // clang-format on
 
             // clang-format off
             m_cmdList

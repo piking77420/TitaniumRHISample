@@ -100,6 +100,7 @@ namespace Ti::Common
         .setApiTarget(getShaderCompilerApi())
         .setEntryPoints(shaderEntryPoint)
             .setDefines(defines).setMatrixConvention(Ti::ShaderCompiler::Compiler::MatrixConvention::Coloms);
+        // clang-format on
 
         std::expected modulesCode = m_shaderCompiler.getCode(info);
 
