@@ -6,7 +6,7 @@
 #include <assimp/postprocess.h>
 
 #include <Assets/StaticMesh.hpp>
-#include <Rendering/Mesh.hpp>
+#include <Assets/Mesh.hpp>
 #include <Assets/Material.hpp>
 #include <Assets/Image.hpp>
 #include <Assets/Texture.hpp>
@@ -24,7 +24,7 @@ namespace Ti::Assets
     namespace
     {
         void generateMeshSectionFromAssimpNode(const aiScene* scene, const aiNode& node,
-                                               const std::vector<Rendering::MeshSection>& sectionsByMesh,
+                                               const std::vector<Assets::MeshSection>& sectionsByMesh,
                                                std::vector<uint32_t>& meshDrawCommand)
         {
             for (uint32_t i = 0; i < node.mNumMeshes; ++i)
@@ -134,7 +134,7 @@ namespace Ti::Assets
 
         std::vector<Rendering::StaticMesh::Vertex> vertices;
         std::vector<uint32_t> indices;
-        std::vector<Rendering::MeshSection> sectionsByMesh(scene->mNumMeshes);
+        std::vector<Assets::MeshSection> sectionsByMesh(scene->mNumMeshes);
 
         for (uint32_t m = 0; m < scene->mNumMeshes; ++m)
         {
@@ -195,7 +195,7 @@ namespace Ti::Assets
                 return {};
             }
 
-            sectionsByMesh[m] = Rendering::MeshSection{
+            sectionsByMesh[m] = Assets::MeshSection{
                 firstIndex,
                 static_cast<uint32_t>(indices.size() - firstIndex),
                 vertexOffset, 
