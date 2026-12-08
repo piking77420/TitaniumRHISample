@@ -19,13 +19,13 @@ namespace Ti::Assets
         // TODO MAKE an Render Sampler in order to be consistant with the artitecture
         std::scoped_lock _(rhiThread.lock());
 
-        rhiThread.pushRhiCommand([this](Rendering::RhiThread& thread) 
+        rhiThread.pushRhiCommand([this](Rendering::RhiThread& thread) -> void
             {
                 if (!m_sampler.setName(std::string(getName())).build())
                 {
                     TI_LOG_ERROR(Rendering, "Failed to build sampler '{}'", getName());
-                    return false;
                 }
+
             });
     }
 }

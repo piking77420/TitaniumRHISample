@@ -135,14 +135,18 @@ protected:
     void setupDescriptorSet()
     {
         const bool success =
-            m_cubeSet.setName("Texture Descriptor Set")
-                .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_texture, &m_samplerNearestRepeat, 0)
+            m_cubeSet.declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                .setName("Texture Descriptor Set")
                 .build();
 
         if (!success)
         {
             TI_LOG_FATAL(Rendering, "Failed to build texture descriptor set");
         }
+
+        using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
+        m_cubeSet.write<TiRHI::DescriptorSet::SampledTexture>(
+            0, SampledTextureValues{{&m_texture, &m_samplerNearestRepeat}});
     }
 
     void onUpdate() final

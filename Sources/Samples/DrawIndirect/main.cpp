@@ -189,7 +189,24 @@ protected:
         ImGui::DragFloat3("Rotation", reinterpret_cast<float*>(&m_meshRotation));
         ImGui::DragFloat3("Scaling", reinterpret_cast<float*>(&m_meshScaling));
 
+        if (ImGui::Button("Swap MissingTexture"))
+        {
+            std::scoped_lock _(getRhiThread().lock());
+            getRhiThread().pushRhiCommand(
+                [this](Ti::Rendering::RhiThread& thread)
+                {
+                    static int ping = 0;
+                    TiRHI::Texture* tex = ping == 0 ? &m_misingTexture : &m_misingTexture2;
+                    using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
+                    m_missingTextureSet.write<TiRHI::DescriptorSet::SampledTexture>(
+                        0, SampledTextureValues{{tex, &m_samplerNearestRepeat->getRhiSampler()}});
+
+                    ping = (ping + 1) % 2;
+                });
+        }
+
         ImGui::End();
+
     }
 
     void onRender()

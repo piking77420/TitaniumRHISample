@@ -86,17 +86,28 @@ protected:
         }
 
         m_renderTargetSet = TiRHI::DescriptorSet{getDevice()};
-        if (!m_renderTargetSet.setName("SceneViewDescriptorSet")
-                 .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_renderTarget, &m_samplerNearestClamp, 0)
-                 .build())
+        const bool renderTargetSetBuilt =
+            m_renderTargetSet.declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                .setName("SceneViewDescriptorSet")
+                .build();
+        using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
+        m_renderTargetSet.write<TiRHI::DescriptorSet::SampledTexture>(
+            0, SampledTextureValues{{&m_renderTarget, &m_samplerNearestClamp}});
+        if (!renderTargetSetBuilt)
         {
             TI_LOG_FATAL(Rendering, "Failed to build {}", m_renderTargetSet.getName());
         }
 
         m_renderTargetComputeSet = TiRHI::DescriptorSet{getDevice()};
-        if (!m_renderTargetComputeSet.setName("RenderTargetComputeSet")
-                 .bindUnorderAccesTexture(TiRHI::ShaderStageFlags::Compute, &m_renderTarget, 0)
-                 .build())
+        const bool renderTargetComputeSetBuilt =
+            m_renderTargetComputeSet
+                .declare<TiRHI::DescriptorSet::UnorderedAccessTexture>(TiRHI::ShaderStageFlags::Compute, 0)
+                .setName("RenderTargetComputeSet")
+                .build();
+        using UnorderedAccessTextureValues = TiRHI::DescriptorSet::UnorderedAccessTexture::ValueType;
+        m_renderTargetComputeSet.write<TiRHI::DescriptorSet::UnorderedAccessTexture>(
+            0, UnorderedAccessTextureValues{&m_renderTarget});
+        if (!renderTargetComputeSetBuilt)
         {
             TI_LOG_FATAL(Rendering, "Failed to build {}", m_renderTargetComputeSet.getName());
         }

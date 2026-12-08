@@ -23,6 +23,7 @@ namespace Ti::Common
         , m_sceneViewDescriptorSet(getDevice())
         , m_drawTextureToScreenTriangle(getDevice())
         , m_misingTexture(getDevice())
+        , m_misingTexture2(getDevice())
         , m_missingTextureSet(getDevice())
     {
         m_camera.setNear(0.1f).setFar(1000.0f).setFov(1.39626f);
@@ -53,26 +54,35 @@ namespace Ti::Common
         setupSampler();
         setupSceneView();
         setupDrawSceneViewPipeline();
-        setupMissingTexture();
+        loadTexture("MissingTexture.png", m_misingTexture);
+        loadTexture("DiamondOre.png", m_misingTexture2);
 
         {
             std::scoped_lock _(getRhiThread().lock());
             getRhiThread().pushRhiCommand(
                 [this](Rendering::RhiThread& thread)
                 {
-                    bool success = m_viewSet.setName("View Set")
-                                       .bindConstantBuffer(TiRHI::ShaderStageFlags::Vertex, &m_rootConstantBuffer, 1)
-                                       .build();
+                    bool success =
+                        m_viewSet.declare<TiRHI::DescriptorSet::ConstantBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
+                            .setName("View Set")
+                            .build();
+                    using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
+                    m_viewSet.write<TiRHI::DescriptorSet::ConstantBuffer>(
+                        1, ConstantBufferValues{&m_rootConstantBuffer});
 
                     if (!success)
                     {
                         TI_LOG_FATAL(Rendering, "Failed to build descriptor set");
                     }
 
-                    success = m_missingTextureSet.setName("MissingTexture Set")
-                                  .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_misingTexture,
-                                                      &m_samplerNearestRepeat->getRhiSampler(), 0)
-                                  .build();
+                    success =
+                        m_missingTextureSet
+                            .declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                            .setName("MissingTexture Set")
+                            .build();
+                    using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
+                    m_missingTextureSet.write<TiRHI::DescriptorSet::SampledTexture>(
+                        0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
 
                     if (!success)
                     {
@@ -133,10 +143,15 @@ namespace Ti::Common
                     TI_LOG_FATAL(Rendering, "Failed to build {}", m_sceneViewTexture.getName());
                 }
                 m_sceneViewDescriptorSet = TiRHI::DescriptorSet{getDevice()};
-                if (!m_sceneViewDescriptorSet.setName("SceneViewDescriptorSet")
-                         .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_sceneViewTexture,
-                                             &m_samplerNearestClamp->getRhiSampler(), 0)
-                         .build())
+                const bool descriptorSetBuilt =
+                    m_sceneViewDescriptorSet
+                        .declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                        .setName("SceneViewDescriptorSet")
+                        .build();
+                using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
+                m_sceneViewDescriptorSet.write<TiRHI::DescriptorSet::SampledTexture>(
+                    0, SampledTextureValues{{&m_sceneViewTexture, &m_samplerNearestClamp->getRhiSampler()}});
+                if (!descriptorSetBuilt)
                 {
                     TI_LOG_FATAL(Rendering, "Failed to build {}", m_sceneViewDescriptorSet.getName());
                 }
@@ -189,9 +204,9 @@ namespace Ti::Common
             });
     }
 
-    void CameraExemple::setupMissingTexture()
+    void CameraExemple::loadTexture(const std::string& name, TiRHI::Texture& texture)
     {
-        Ti::Assets::Image image(std::filesystem::path(TITANIUM_RESOURCE_DIR) / "MissingTexture.png");
+        Ti::Assets::Image image(std::filesystem::path(TITANIUM_RESOURCE_DIR) / name);
         Ti::Assets::Image::ImageLoaded load = image.load();
 
         if (!image || !load.data)
@@ -201,40 +216,36 @@ namespace Ti::Common
         std::scoped_lock _(getRhiThread().lock());
 
         pushRhiCommand(
-            [this, width = load.width, height = load.height](Rendering::RhiThread& thread)
+            [this, width = load.width, height = load.height, &texture, textureName = name](Rendering::RhiThread& thread)
             {
-                
                     const bool result =
-                        m_misingTexture.setName("Missing Texture")
+                    texture.setName(textureName)
                         .setWidth(width)
                         .setHeight(height)
-                        .setLevel(static_cast<uint32_t>(std::floor(std::log2(std::max(width, height)))) +
-                                      1)
-                            .setFlags(TiRHI::TextureFlags::GenerateMipmaps | TiRHI::TextureFlags::CopyDestination |
-                                      TiRHI::TextureFlags::ShaderResource)
-                            .setFormat(TiRHI::Format::R8G8B8A8UNorm)
-                            .setType(TiRHI::TextureType::Texture2D)
-                            .build();
-                    if (!result)
-                    {
-                        TI_LOG_FATAL(Core, "Failed to build texure");
-                    }
-                
+                        .setLevel(static_cast<uint32_t>(std::floor(std::log2(std::max(width, height)))) + 1)
+                        .setFlags(TiRHI::TextureFlags::GenerateMipmaps | TiRHI::TextureFlags::CopyDestination |
+                                  TiRHI::TextureFlags::ShaderResource)
+                        .setFormat(TiRHI::Format::R8G8B8A8UNorm)
+                        .setType(TiRHI::TextureType::Texture2D)
+                        .build();
+                if (!result)
+                {
+                    TI_LOG_FATAL(Core, "Failed to build texure");
+                }
             });
 
         pushRhiOnRecordCommand(
-            [this, loadedImage = std::move(load)](TiRHI::Device& device,
-                                                                       TiRHI::CommandList& command)
+            [this, loadedImage = std::move(load), &texture](TiRHI::Device& device, TiRHI::CommandList& command)
             {
                 {
                     TiRHI::TextureSubresourceRange range{};
                     range.setBaseMipLevel(0).setMipLevelCount(1);
-                    command.transitionResource(m_misingTexture, TiRHI::ResourceState::CopyDestination, range);
+                    command.transitionResource(texture, TiRHI::ResourceState::CopyDestination, range);
                 }
 
-                command.upload2d(m_misingTexture, std::as_bytes(std::span(loadedImage.data.get(), loadedImage.totalSize)));
+                command.upload2d(texture, std::as_bytes(std::span(loadedImage.data.get(), loadedImage.totalSize)));
 
-                command.generateMipmaps(m_misingTexture, TiRHI::ResourceState::ShaderResource);
+                command.generateMipmaps(texture, TiRHI::ResourceState::ShaderResource);
             });
     }
 

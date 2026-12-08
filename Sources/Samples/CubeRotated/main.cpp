@@ -306,16 +306,21 @@ protected:
     void setupDescriptorSet()
     {
         const bool success =
-            m_cubeSet.setName("Cube Set")
-                                 .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_misingTexture,
-                                                     &m_samplerNearestRepeat->getRhiSampler(), 0)
-                .bindConstantBuffer(TiRHI::ShaderStageFlags::Vertex, &m_rootConstantBuffer, 1)
+            m_cubeSet.declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                .declare<TiRHI::DescriptorSet::ConstantBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
+                .setName("Cube Set")
                 .build();
 
         if (!success)
         {
             TI_LOG_FATAL(Rendering, "Failed to build descriptor set");
         }
+
+        using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
+        m_cubeSet.write<TiRHI::DescriptorSet::SampledTexture>(
+            0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
+        using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
+        m_cubeSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1, ConstantBufferValues{&m_rootConstantBuffer});
     }
 
     void setupBuffer()
