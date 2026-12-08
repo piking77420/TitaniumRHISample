@@ -8,8 +8,8 @@
 #include <string_view>
 #include <vector>
 
-#include <Assets/MeshSection.hpp>
 #include <Titanium/TitaniumHeader.hpp>
+#include <Rendering/Mesh.hpp>
 #include <Rendering/GpuResource.hpp>
 #include <Vector3.hpp>
 #include <Vector2.hpp>
@@ -29,9 +29,26 @@ namespace Ti::Rendering
             MathLib::Vector2f uv;
         };
 
+        struct StaticMeshResource // ~Rhi handles
+        {
+            TiRHI::Buffer vertexBuffer;
+            TiRHI::Buffer indexBuffer;
+            TiRHI::Buffer meshSectionSSBOBuffer;
+            TiRHI::Buffer indirectBuffer;
+
+            explicit StaticMeshResource(TiRHI::Device& device, uint32_t newIndexCount, TiRHI::IndexType newType)
+                : vertexBuffer(device)
+                , indexBuffer(device)
+                , meshSectionSSBOBuffer(device)
+                , indirectBuffer(device)
+            {
+            }
+        };
+
         StaticMesh() = delete;
         explicit StaticMesh(RhiThread& rhiThread, std::string_view staticMeshName, std::vector<Vertex> verticies,
-                            std::vector<uint32_t> indicies, std::vector<Assets::MeshSection> meshSection);
+                            std::vector<uint32_t> indicies, std::vector<MeshSection> meshSection,
+                            std::vector<uint32_t> meshDrawCommand);
         ~StaticMesh() override = default;
 
         bool isValid() const;
@@ -46,20 +63,14 @@ namespace Ti::Rendering
             return m_staticMeshResource ? &m_staticMeshResource->indexBuffer : nullptr;
         }
 
-        std::optional<uint32_t> getIndexCount() const noexcept
+        uint32_t getIndexCount() const noexcept
         {
-            if (m_staticMeshResource)
-                return m_staticMeshResource->indexCount;
-
-            return std::nullopt;
+            return m_indexCount;
         }
 
-        std::optional<TiRHI::IndexType> getIndexType() const noexcept
+        TiRHI::IndexType getIndexType() const noexcept
         {
-            if (m_staticMeshResource)
-                return m_staticMeshResource->indexType;
-
-            return std::nullopt;
+            return m_indexType;
         }
 
         static std::array<TiRHI::VertexBindingDescription, 1> getVertexBindingDescription()
@@ -77,42 +88,29 @@ namespace Ti::Rendering
             }};
         }
 
-        struct DrawCommand
-        {
-            TiRHI::Buffer* vertexBuffer = nullptr;
-            TiRHI::Buffer* indexBuffer = nullptr;
-            uint32_t indexCount = 0;
-            TiRHI::IndexType indexType{};
-        };
 
-        std::optional<DrawCommand> toDrawCommand()
+        std::optional<StaticMeshResource>& getStaticMeshResource() 
         {
-            if (!isValid())
-                return std::nullopt;
+            return m_staticMeshResource; // maybe mutable
+        }
 
-            return DrawCommand{&m_staticMeshResource->vertexBuffer, &m_staticMeshResource->indexBuffer,
-                               m_staticMeshResource->indexCount, m_staticMeshResource->indexType};
+        std::span<const uint32_t> drawCommand() const
+        {
+            return m_drawCommand;
+        }
+
+        std::span<const MeshSection> getMeshSection() const
+        {
+            return m_meshSection;
         }
 
     private:
-        struct StaticMeshResource
-        {
-            TiRHI::Buffer vertexBuffer;
-            TiRHI::Buffer indexBuffer;
-            TiRHI::Buffer meshSectionSSBOBuffer;
-            uint32_t indexCount = 0;
-            TiRHI::IndexType indexType{};
-
-            explicit StaticMeshResource(TiRHI::Device& device, uint32_t newIndexCount, TiRHI::IndexType newType)
-                : vertexBuffer(device)
-                , indexBuffer(device)
-                , meshSectionSSBOBuffer(device)
-                , indexCount(newIndexCount)
-                , indexType(newType)
-            {
-            }
-        };
         std::optional<StaticMeshResource> m_staticMeshResource;
+        // Can be used my the host to record commands
+        std::vector<MeshSection> m_meshSection;
+        std::vector<uint32_t> m_drawCommand;
+        uint32_t m_indexCount = 0;
+        TiRHI::IndexType m_indexType{};
     };
 
 } // namespace Ti::Rendering

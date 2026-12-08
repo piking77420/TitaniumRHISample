@@ -51,8 +51,6 @@ namespace Ti::Common
 
         TiRHI::GraphicPipeline m_drawTextureToScreenTriangle;
 
-        uint32_t m_drawIndirectCount = 0;
-
         TiRHI::Texture m_misingTexture;
 
         TiRHI::Texture m_misingTexture2;

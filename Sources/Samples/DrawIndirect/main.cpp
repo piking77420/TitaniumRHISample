@@ -49,7 +49,6 @@ public:
     DrawIndirect(std::string name)
         : Ti::Common::CameraExemple(std::move(name),
                                     {TiRHI::AdapterFeatures::DrawIndirect, TiRHI::AdapterFeatures::DynamicRendering})
-        , m_indirectDrawBuffer(getDevice())
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
@@ -72,8 +71,6 @@ protected:
         CpuIndirect,
         GpuIndirect,
     } m_drawDriveMethod = DrawDriveMethod::Cpu;
-
-    TiRHI::Buffer m_indirectDrawBuffer;
 
     std::optional<std::future<Ti::Assets::AssetPtr<Ti::Assets::StaticMesh>>> m_meshToLoad;
 
@@ -117,41 +114,6 @@ protected:
         {
             if (auto staticMesh = m_meshToLoad->get())
             {
-                auto& meshSection = staticMesh->getSections();
-                // clang-format off
-                if (!m_indirectDrawBuffer
-                    .setName(std::format("Indirect Draw Buffer {}", staticMesh->getName()))
-                    .setSize(sizeof(TiRHI::DrawIndexedIndirectCommand) * meshSection.size())
-                    .setUpdateMode(TiRHI::BufferUpdateMode::Static)
-                    .setUsage(TiRHI::BufferUsage::CopyDestination | TiRHI::BufferUsage::Indirect)
-                    .build())
-                {
-                    TI_LOG_ERROR(Rendering, "Faile to build {}", m_indirectDrawBuffer.getName());
-                }
-
-                std::vector<TiRHI::DrawIndexedIndirectCommand> drawIndirects;
-                drawIndirects.reserve(meshSection.size());
-
-                for (size_t i = 0; i < meshSection.size(); i++)
-		        {
-			        TiRHI::DrawIndexedIndirectCommand& drawIndirect = drawIndirects.emplace_back();
-                     drawIndirect = TiRHI::DrawIndexedIndirectCommand{
-                          .indexCount = meshSection[i].indexCount,
-                          .instanceCount = 1,
-                          .firstIndex = meshSection[i].firstIndex,
-                          .vertexOffset = meshSection[i].vertexOffset,
-                          .firstInstance = 0,
-                     };
-		        }
-                m_drawIndirectCount = static_cast<uint32_t>(drawIndirects.size());
-
-                getRhiThread().pushOnRecordCommand([&buffer = m_indirectDrawBuffer ,drawIndirects = std::move(drawIndirects)](TiRHI::Device&, TiRHI::CommandList& cmd)
-                    {
-                        cmd.transitionResource(buffer, TiRHI::ResourceState::CopyDestination);
-                        cmd.uploadBuffer(buffer, 0, std::as_bytes(std::span(drawIndirects)));
-                        cmd.transitionResource(buffer, TiRHI::ResourceState::IndirectArgument);
-                    });
-
                 // clang-format on
                 m_staticMesh = staticMesh;
                 m_meshToLoad.reset();
@@ -321,15 +283,16 @@ protected:
                     {
                         if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
                         {
-                            if (std::optional<Ti::Rendering::StaticMesh::DrawCommand> drawCommand =
-                                    renderStaticMesh->toDrawCommand())
+                            if (std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& resource =
+                                    renderStaticMesh->getStaticMeshResource())
                             {
+                                cmd.bindVertexBuffer(0, 0, resource->vertexBuffer);
+                                cmd.bindIndexBuffer(resource->indexBuffer, 0, renderStaticMesh->getIndexType());
+                                const std::span meshSection = renderStaticMesh->getMeshSection();
 
-                                cmd.bindVertexBuffer(0, 0, *drawCommand->vertexBuffer);
-                                cmd.bindIndexBuffer(*drawCommand->indexBuffer, 0, drawCommand->indexType);
-
-                                for (const Ti::Assets::MeshSection& section : staticMesh->getSections())
+                                for (const uint32_t drawCommand : renderStaticMesh->drawCommand())
                                 {
+                                    const auto& section = meshSection[drawCommand];
 
                                     if (auto lockMaterial = materials[section.materialIndex].lock())
                                     {
@@ -351,16 +314,18 @@ protected:
                     break;
                     case DrawIndirect::DrawDriveMethod::CpuIndirect:
                     {
+                        
                         if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
                         {
-                            if (std::optional<Ti::Rendering::StaticMesh::DrawCommand> drawCommand =
-                                    renderStaticMesh->toDrawCommand())
+                            if (std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& staticMeshResource =
+                                    renderStaticMesh->getStaticMeshResource())
                             {
                                 cmd.bindDescriptorSet(m_missingTextureSet, 1);
-                                cmd.bindVertexBuffer(0, 0, *drawCommand->vertexBuffer);
-                                cmd.bindIndexBuffer(*drawCommand->indexBuffer, 0, drawCommand->indexType);
+                                cmd.bindVertexBuffer(0, 0, staticMeshResource->vertexBuffer);
+                                cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
+                                                    renderStaticMesh->getIndexType());
 
-                                cmd.drawIndexedIndirect(m_indirectDrawBuffer, 0ull, m_drawIndirectCount);
+                                cmd.drawIndexedIndirect(staticMeshResource->indirectBuffer, 0ull, renderStaticMesh->drawCommand().size());
                             }
                         }
                     }

@@ -18,7 +18,6 @@ set(SOURCES
     Image.hpp
     Material.cpp
     Material.hpp
-    MeshSection.hpp
     ModelImporter.cpp
     ModelImporter.hpp
     StaticMesh.cpp

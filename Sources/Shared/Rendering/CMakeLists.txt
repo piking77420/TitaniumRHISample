@@ -7,6 +7,7 @@ set(SOURCES
     GpuResource.hpp
     Material.cpp
     Material.hpp
+    Mesh.hpp
     RenderThread.cpp
     RenderThread.hpp
     RhiThread.cpp

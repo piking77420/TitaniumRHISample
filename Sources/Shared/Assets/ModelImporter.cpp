@@ -6,7 +6,7 @@
 #include <assimp/postprocess.h>
 
 #include <Assets/StaticMesh.hpp>
-#include <Assets/MeshSection.hpp>
+#include <Rendering/Mesh.hpp>
 #include <Assets/Material.hpp>
 #include <Assets/Image.hpp>
 #include <Assets/Texture.hpp>
@@ -23,14 +23,17 @@ namespace Ti::Assets
 {
     namespace
     {
-        void generateMeshSectionFromAssimpNode(const aiNode& node, const std::vector<MeshSection>& sectionsByMesh,
-                                               std::vector<MeshSection>& meshSections)
+        void generateMeshSectionFromAssimpNode(const aiScene* scene, const aiNode& node,
+                                               const std::vector<Rendering::MeshSection>& sectionsByMesh,
+                                               std::vector<uint32_t>& meshDrawCommand)
         {
             for (uint32_t i = 0; i < node.mNumMeshes; ++i)
-                meshSections.push_back(sectionsByMesh.at(node.mMeshes[i]));
+            {
+                meshDrawCommand.push_back(node.mMeshes[i]);
+            }
 
             for (uint32_t i = 0; i < node.mNumChildren; ++i)
-                generateMeshSectionFromAssimpNode(*node.mChildren[i], sectionsByMesh, meshSections);
+                generateMeshSectionFromAssimpNode(scene, * node.mChildren[i], sectionsByMesh, meshDrawCommand);
         }
 
         std::vector<Assets::AssetWeakRef<Assets::Material>> importMaterials(AssetManager& assetManager,
@@ -131,7 +134,7 @@ namespace Ti::Assets
 
         std::vector<Rendering::StaticMesh::Vertex> vertices;
         std::vector<uint32_t> indices;
-        std::vector<MeshSection> sectionsByMesh(scene->mNumMeshes);
+        std::vector<Rendering::MeshSection> sectionsByMesh(scene->mNumMeshes);
 
         for (uint32_t m = 0; m < scene->mNumMeshes; ++m)
         {
@@ -192,11 +195,11 @@ namespace Ti::Assets
                 return {};
             }
 
-            sectionsByMesh[m] = MeshSection{
+            sectionsByMesh[m] = Rendering::MeshSection{
                 firstIndex,
                 static_cast<uint32_t>(indices.size() - firstIndex),
-                vertexOffset,
-                mesh->mMaterialIndex,
+                vertexOffset, 
+                mesh->mMaterialIndex
             };
         }
 
@@ -205,11 +208,13 @@ namespace Ti::Assets
             return {};
         }
 
-        std::vector<MeshSection> meshSections;
-        generateMeshSectionFromAssimpNode(*scene->mRootNode, sectionsByMesh, meshSections);
+        std::vector<uint32_t> meshDrawCommandIndex;
+        generateMeshSectionFromAssimpNode(scene, *scene->mRootNode, sectionsByMesh, meshDrawCommandIndex);
 
         return assetManager.create<StaticMesh>(rhiThread, m_path.stem().string(), std::move(vertices),
-                                               std::move(indices), std::move(meshSections), std::move(materials));
+                                               std::move(indices), std::move(sectionsByMesh),
+                                               std::move(meshDrawCommandIndex),
+                                               std::move(materials));
     }
 
 } // namespace Ti::Assets
