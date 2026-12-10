@@ -53,6 +53,7 @@ public:
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
+        , m_indirectMaterialBuffer(getDevice())
         , m_bindlessMaterialSet(getDevice())
     {
         const fs::path meshPath = fs::path(TITANIUM_RESOURCE_DIR) / "Model/Sponza/glTF/Sponza.gltf";
@@ -89,7 +90,8 @@ protected:
 
     MathLib::Vector3f m_meshScaling = MathLib::Vector3f(1.f, 1.f, 1.f);
 
-    TiRHI::DescriptorSet m_bindlessMaterialSet; // set will be accessible with non uniform indexing
+    TiRHI::Buffer m_indirectMaterialBuffer;
+    TiRHI::DescriptorSet m_bindlessMaterialSet;
 
     void onResizeWindow() final
     {
@@ -108,11 +110,71 @@ protected:
         {
             if (auto staticMesh = m_meshToLoad->get())
             {
-                // clang-format on
                 m_staticMesh = staticMesh;
-                m_meshToLoad.reset();
+                std::scoped_lock _(getRhiThread().lock());
+                pushRhiCommand([this, staticMesh](Ti::Rendering::RhiThread&) { setupIndirectMaterials(*staticMesh); });
+            }
+            m_meshToLoad.reset();
+        }
+    }
+
+    void setupIndirectMaterials(const Ti::Assets::StaticMesh& staticMesh)
+    {
+        using DescriptorSet = TiRHI::DescriptorSet;
+        using SampledTexture = DescriptorSet::SampledTexture;
+        using ReadOnlyBuffer = DescriptorSet::ReadOnlyBuffer;
+        const auto baseColorBinding = [](const DescriptorSet& set) -> const SampledTexture::ValueType*
+        {
+            const auto bindings = set.getBindingValueVariant();
+            if (bindings.empty())
+                return nullptr;
+
+            const auto* binding = std::get_if<DescriptorSet::BindingStorage<SampledTexture>>(&bindings[0]);
+            return binding && !binding->values.empty() ? &binding->values : nullptr;
+        };
+
+        const auto materials = staticMesh.getMaterials();
+        std::vector<uint32_t> albedoIndices(std::max(size_t{1}, materials.size()), 0);
+        SampledTexture::ValueType textures = *baseColorBinding(m_missingTextureSet);
+        for (size_t i = 0; i < materials.size(); ++i)
+        {
+            const auto material = materials[i].lock();
+            const auto renderMaterial = material ? material->getRenderMaterial() : nullptr;
+            if (!renderMaterial)
+                continue;
+
+            const auto* baseColor = baseColorBinding(renderMaterial->getDescriptorSet());
+            if (baseColor)
+            {
+                albedoIndices[i] = static_cast<uint32_t>(textures.size());
+                textures.push_back(baseColor->front());
             }
         }
+
+        if (!m_indirectMaterialBuffer.setName("Indirect Material Buffer")
+                 .setSize(std::span(albedoIndices).size_bytes())
+                 .setUpdateMode(TiRHI::BufferUpdateMode::Static)
+                 .setUsage(TiRHI::BufferUsage::Structured | TiRHI::BufferUsage::CopyDestination)
+                 .build() ||
+            !m_bindlessMaterialSet.setName("Indirect Material Set")
+                 .setType(TiRHI::DescriptorSetType::Bindless)
+                 .declare<SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0, static_cast<uint32_t>(textures.size()))
+                 .declare<ReadOnlyBuffer>(TiRHI::ShaderStageFlags::Pixel, 1)
+                 .build())
+        {
+            TI_LOG_FATAL(Rendering, "Failed to build indirect material resources");
+        }
+
+        m_bindlessMaterialSet.write<SampledTexture>(0, std::move(textures))
+            .write<ReadOnlyBuffer>(1, {&m_indirectMaterialBuffer});
+
+        getRhiThread().pushOnRecordCommand(
+            [this, albedoIndices = std::move(albedoIndices)](TiRHI::Device&, TiRHI::CommandList& cmd)
+            {
+                cmd.transitionResource(m_indirectMaterialBuffer, TiRHI::ResourceState::CopyDestination);
+                cmd.uploadBuffer(m_indirectMaterialBuffer, 0, std::as_bytes(std::span(albedoIndices)));
+                cmd.transitionResource(m_indirectMaterialBuffer, TiRHI::ResourceState::ShaderResource);
+            });
     }
 
     void onUpdate() final
@@ -156,6 +218,11 @@ protected:
                     using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
                     m_missingTextureSet.write<TiRHI::DescriptorSet::SampledTexture>(
                         0, SampledTextureValues{{tex, &m_samplerNearestRepeat->getRhiSampler()}});
+                    if (m_indirectMaterialBuffer)
+                    {
+                        m_bindlessMaterialSet.write<TiRHI::DescriptorSet::SampledTexture>(
+                            0, SampledTextureValues{{tex, &m_samplerNearestRepeat->getRhiSampler()}});
+                    }
 
                     ping = (ping + 1) % 2;
                 });
@@ -183,9 +250,9 @@ protected:
         }
     }
 
-    void onRecord(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain) final
+    void drawForward(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
     {
-        TiRHI::TimeStampScope stamp(cmd, "Scene Pass");
+        TiRHI::TimeStampScope stamp(cmd, "Forward Pass");
 
         // nothing
         {
@@ -324,12 +391,12 @@ protected:
                             {
 
                                 cmd.bindPipeline(createOrGetPipeline(
-                                    m_meshPipelineIndirect, "Mesh Pipeline Indirect", m_missingTextureSet,
+                                    m_meshPipelineIndirect, "Mesh Pipeline Indirect", m_bindlessMaterialSet,
                                     staticMeshResource->meshSet, false,
                                     std::vector{std::wstring(L"DRAW_INDIRECT_EXAMPLE_BINDLESS=1")}));
 
                                 cmd.bindDescriptorSet(m_viewSet, 0);
-                                cmd.bindDescriptorSet(m_missingTextureSet, 1);
+                                cmd.bindDescriptorSet(m_bindlessMaterialSet, 1);
                                 cmd.bindDescriptorSet(staticMeshResource->meshSet, 2);
                                 cmd.bindVertexBuffer(0, 0, staticMeshResource->vertexBuffer);
                                 cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
@@ -354,6 +421,11 @@ protected:
             }
         }
         cmd.transitionResource(m_sceneViewTexture, TiRHI::ResourceState::ShaderResource);
+    }
+
+    void onRecord(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain) final
+    {
+        drawForward(cmd, swapChain);
     }
 
     void setupSceneRenderPass()

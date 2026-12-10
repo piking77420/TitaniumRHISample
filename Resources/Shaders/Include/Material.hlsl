@@ -1,0 +1,6 @@
+#ifndef MATERIAL_HLSL
+#define MATERIAL_HLSL
+
+
+
+#endif // MATERIAL_HLSL

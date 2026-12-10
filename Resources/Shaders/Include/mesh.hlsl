@@ -6,7 +6,6 @@
 		uint firstIndex;
 		uint indexCount;
 		int vertexOffset;
-		uint materialIndex;
 	};
 
 	struct MeshNode
