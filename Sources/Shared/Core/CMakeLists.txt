@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.26)
 
 set(SOURCES
+    Bound/AxisAlignedBoundingBox.cpp
+    Bound/AxisAlignedBoundingBox.hpp
     Math/EasingFunction.hpp
     Math/Projection.hpp
     Math/View.hpp
