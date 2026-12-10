@@ -48,20 +48,17 @@ public:
 
     DrawIndirect(std::string name)
         : Ti::Common::CameraExemple(std::move(name),
-                                    {TiRHI::AdapterFeatures::DrawIndirect, TiRHI::AdapterFeatures::DynamicRendering})
+                                    {TiRHI::AdapterFeatures::DrawIndirect, TiRHI::AdapterFeatures::DynamicRendering,
+                                     TiRHI::AdapterFeatures::BindlessSet})
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
         , m_bindlessMaterialSet(getDevice())
     {
-        const fs::path meshPath = fs::path(TITANIUM_RESOURCE_DIR) / "Sponza/glTF/Sponza.gltf";
+        const fs::path meshPath = fs::path(TITANIUM_RESOURCE_DIR) / "Model/Sponza/glTF/Sponza.gltf";
         m_meshToLoad = loadAsyncStaticMesh(meshPath);
         std::scoped_lock _(getRhiThread().lock());
-        pushRhiCommand([this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread) 
-            {
-                setupSceneRenderPass();
-
-            });
+        pushRhiCommand([this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread) { setupSceneRenderPass(); });
     }
 
 protected:
@@ -98,12 +95,7 @@ protected:
 
         {
             std::scoped_lock _(getRhiThread().lock());
-            pushRhiCommand(
-                [this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread)
-                {
-                    setupSceneRenderPass();
-
-                });
+            pushRhiCommand([this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread) { setupSceneRenderPass(); });
         }
     }
 
@@ -168,7 +160,6 @@ protected:
         }
 
         ImGui::End();
-
     }
 
     void onRender()
@@ -245,8 +236,8 @@ protected:
                 {
                     if (m_meshPipeline.has_value())
                         return *m_meshPipeline;
-                    m_meshPipeline.emplace(
-                        compilePsoVertexFrag("baseColor.hlsl"sv, L"baseColor.vert.spriv", L"baseColor.pixel.spriv"));
+                    m_meshPipeline.emplace(compilePsoVertexFrag("Shaders/baseColor.hlsl"sv, L"baseColor.vert.spriv",
+                                                                L"baseColor.pixel.spriv"));
                     ;
                     m_meshPipeline->setName("Mesh Pipeline")
                         .setDescriptorSetLayoutEntries(std::array{m_viewSet.asEntry(0), set.asEntry(1)})
@@ -314,7 +305,7 @@ protected:
                     break;
                     case DrawIndirect::DrawDriveMethod::CpuIndirect:
                     {
-                        
+
                         if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
                         {
                             if (std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& staticMeshResource =
@@ -325,7 +316,8 @@ protected:
                                 cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
                                                     renderStaticMesh->getIndexType());
 
-                                cmd.drawIndexedIndirect(staticMeshResource->indirectBuffer, 0ull, renderStaticMesh->drawCommand().size());
+                                cmd.drawIndexedIndirect(staticMeshResource->indirectBuffer, 0ull,
+                                                        renderStaticMesh->drawCommand().size());
                             }
                         }
                     }

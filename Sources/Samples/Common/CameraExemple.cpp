@@ -38,10 +38,10 @@ namespace Ti::Common
                 [this](Rendering::RhiThread& thread)
                 {
                     const bool success = m_rootConstantBuffer.setName("ConstantBuffer")
-                                       .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
-                                       .setUsage(TiRHI::BufferUsage::Constant)
-                                       .setSize(getDevice().alignConstantBuffer(sizeof(frameConstantBuffer)))
-                                       .build();
+                                             .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
+                                             .setUsage(TiRHI::BufferUsage::Constant)
+                                             .setSize(getDevice().alignConstantBuffer(sizeof(frameConstantBuffer)))
+                                             .build();
 
                     if (!success)
                     {
@@ -54,8 +54,8 @@ namespace Ti::Common
         setupSampler();
         setupSceneView();
         setupDrawSceneViewPipeline();
-        loadTexture("MissingTexture.png", m_misingTexture);
-        loadTexture("DiamondOre.png", m_misingTexture2);
+        loadTexture("Texture/MissingTexture.png", m_misingTexture);
+        loadTexture("Texture/DiamondOre.png", m_misingTexture2);
 
         {
             std::scoped_lock _(getRhiThread().lock());
@@ -67,19 +67,18 @@ namespace Ti::Common
                             .setName("View Set")
                             .build();
                     using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
-                    m_viewSet.write<TiRHI::DescriptorSet::ConstantBuffer>(
-                        1, ConstantBufferValues{&m_rootConstantBuffer});
+                    m_viewSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1,
+                                                                          ConstantBufferValues{&m_rootConstantBuffer});
 
                     if (!success)
                     {
                         TI_LOG_FATAL(Rendering, "Failed to build descriptor set");
                     }
 
-                    success =
-                        m_missingTextureSet
-                            .declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
-                            .setName("MissingTexture Set")
-                            .build();
+                    success = m_missingTextureSet
+                                  .declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                                  .setName("MissingTexture Set")
+                                  .build();
                     using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
                     m_missingTextureSet.write<TiRHI::DescriptorSet::SampledTexture>(
                         0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
@@ -95,8 +94,10 @@ namespace Ti::Common
     void CameraExemple::setupSampler()
     {
         auto& assetManager = getAssetManager();
-        m_samplerNearestRepeat = assetManager.create<Assets::Sampler>(getRhiThread(), "SamplerNearestRepeat",
-            [](TiRHI::Sampler& sampler) {
+        m_samplerNearestRepeat =
+            assetManager.create<Assets::Sampler>(getRhiThread(), "SamplerNearestRepeat",
+                                                 [](TiRHI::Sampler& sampler)
+                                                 {
                                                      sampler.setMinFilter(TiRHI::Filter::Nearest)
                                                          .setMagFilter(TiRHI::Filter::Nearest)
                                                          .setMipMapFilter(TiRHI::Filter::Nearest)
@@ -106,13 +107,12 @@ namespace Ti::Common
                                                          .setMinLod(0.0f)
                                                          .setAnisotropyEnabled(false)
                                                          .setDepthCompareEnabled(false);
-            });
+                                                 });
         m_samplerNearestClamp =
             assetManager.create<Assets::Sampler>(getRhiThread(), "SamplerNearestClamp",
                                                  [](TiRHI::Sampler& sampler)
                                                  {
-                                                     sampler
-                                                         .setMinFilter(TiRHI::Filter::Nearest)
+                                                     sampler.setMinFilter(TiRHI::Filter::Nearest)
                                                          .setMagFilter(TiRHI::Filter::Nearest)
                                                          .setMipMapFilter(TiRHI::Filter::Nearest)
                                                          .setAddressModeU(TiRHI::SamplerAddressMode::ClampToEdge)
@@ -185,9 +185,9 @@ namespace Ti::Common
         pushRhiOnRecordCommand(
             [this](TiRHI::Device& device, TiRHI::CommandList& command)
             {
-                m_drawTextureToScreenTriangle = std::move(
-                    compilePsoVertexFrag("drawTextureToScreenTriangle.hlsl", L"drawTextureToScreenTriangle.vert.spriv",
-                                         L"drawTextureToScreenTriangle.pixel.spriv"));
+                m_drawTextureToScreenTriangle = std::move(compilePsoVertexFrag(
+                    "Shaders/drawTextureToScreenTriangle.hlsl", L"drawTextureToScreenTriangle.vert.spriv",
+                    L"drawTextureToScreenTriangle.pixel.spriv"));
 
                 m_drawTextureToScreenTriangle.setName("DrawTextureToScreenTriangle Pipeline")
                     .setDescriptorSetLayoutEntries(std::array{m_sceneViewDescriptorSet.asEntry(0)});
@@ -218,7 +218,7 @@ namespace Ti::Common
         pushRhiCommand(
             [this, width = load.width, height = load.height, &texture, textureName = name](Rendering::RhiThread& thread)
             {
-                    const bool result =
+                const bool result =
                     texture.setName(textureName)
                         .setWidth(width)
                         .setHeight(height)
