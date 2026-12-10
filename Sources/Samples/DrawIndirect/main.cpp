@@ -81,6 +81,8 @@ protected:
 
     std::optional<TiRHI::GraphicPipeline> m_meshPipeline;
 
+    std::optional<TiRHI::GraphicPipeline> m_meshPipelineIndirect;
+
     MathLib::Vector3f m_meshPosition = MathLib::Vector3f::zero();
 
     MathLib::Vector3f m_meshRotation = MathLib::Vector3f::zero();
@@ -232,31 +234,41 @@ protected:
                 scissors.setOffset({0, 0}).setExtend(getSwapChain().getExtend());
                 cmd.setScissors(scissors);
 
-                auto createOrGetPipeline = [&](TiRHI::DescriptorSet& set) -> TiRHI::GraphicPipeline&
+                auto createOrGetPipeline = [&](std::optional<TiRHI::GraphicPipeline>& pipeline, std::string_view name,
+                                               TiRHI::DescriptorSet& set, TiRHI::DescriptorSet& set2,
+                                               bool usePushConstantNodeIndex,
+                                               const std::vector<std::wstring>& define = {}) -> TiRHI::GraphicPipeline&
                 {
-                    if (m_meshPipeline.has_value())
-                        return *m_meshPipeline;
-                    m_meshPipeline.emplace(compilePsoVertexFrag("Shaders/baseColor.hlsl"sv, L"baseColor.vert.spriv",
-                                                                L"baseColor.pixel.spriv"));
-                    ;
-                    m_meshPipeline->setName("Mesh Pipeline")
-                        .setDescriptorSetLayoutEntries(std::array{m_viewSet.asEntry(0), set.asEntry(1)})
+                    if (pipeline.has_value())
+                        return *pipeline;
+                    pipeline.emplace(compilePsoVertexFrag("Shaders/DrawIndirectExemple.hlsl"sv, L"baseColor.vert.spriv",
+                                                          L"baseColor.pixel.spriv", define));
+
+                    pipeline->setName(std::string(name))
+                        .setDescriptorSetLayoutEntries(
+                            std::array{m_viewSet.asEntry(0), set.asEntry(1), set2.asEntry(2)})
                         .setVertexBindingDescription(Ti::Rendering::StaticMesh::getVertexBindingDescription())
                         .setVertexInputAttributeDescription(
                             Ti::Rendering::StaticMesh::getVertexInputAttributeDescription())
                         .setDepthTest(true)
                         .setDepthCompareOp(TiRHI::CompareOp::Less);
 
-                    if (useDynamicRendering)
-                        m_meshPipeline->setRenderTarget(&m_renderTargets);
-                    else
-                        m_meshPipeline->setRenderPassDescritptor(&m_renderPassDescriptor);
-
-                    if (!m_meshPipeline->build())
+                    if (usePushConstantNodeIndex)
                     {
-                        TI_LOG_FATAL(Core, "Failed to build pipeline {}", m_meshPipeline->getName());
+                        pipeline->setPushConstant(
+                            TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex, .size = sizeof(uint32_t)});
                     }
-                    return *m_meshPipeline;
+
+                    if (useDynamicRendering)
+                        pipeline->setRenderTarget(&m_renderTargets);
+                    else
+                        pipeline->setRenderPassDescritptor(&m_renderPassDescriptor);
+
+                    if (!pipeline->build())
+                    {
+                        TI_LOG_FATAL(Core, "Failed to build pipeline {}", pipeline->getName());
+                    }
+                    return *pipeline;
                 };
 
                 if (auto staticMesh = m_staticMesh.lock())
@@ -265,27 +277,33 @@ protected:
                         staticMesh->getMaterials(); // if there an render thread make sure to
                                                     // incremeent the counter of share ptr in
                                                     // order to keep alve the ptr
-                    cmd.bindPipeline(createOrGetPipeline(materials[0].lock()->getRenderMaterial()->getDescriptorSet()));
-                    cmd.bindDescriptorSet(m_viewSet, 0);
-
-                    switch (m_drawDriveMethod)
+                    if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
                     {
-                    case DrawIndirect::DrawDriveMethod::Cpu:
-                    {
-                        if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
+                        if (std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& staticMeshResource =
+                                renderStaticMesh->getStaticMeshResource())
                         {
-                            if (std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& resource =
-                                    renderStaticMesh->getStaticMeshResource())
+                            switch (m_drawDriveMethod)
                             {
-                                cmd.bindVertexBuffer(0, 0, resource->vertexBuffer);
-                                cmd.bindIndexBuffer(resource->indexBuffer, 0, renderStaticMesh->getIndexType());
+                            case DrawIndirect::DrawDriveMethod::Cpu:
+                            {
+                                cmd.bindPipeline(
+                                    createOrGetPipeline(m_meshPipeline, "Mesh Pipeline",
+                                                        materials[0].lock()->getRenderMaterial()->getDescriptorSet(),
+                                                        staticMeshResource->meshSet, true));
+                                cmd.bindDescriptorSet(m_viewSet, 0);
+                                cmd.bindVertexBuffer(0, 0, staticMeshResource->vertexBuffer);
+                                cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
+                                                    renderStaticMesh->getIndexType());
+                                cmd.bindDescriptorSet(staticMeshResource->meshSet, 2);
+
                                 const std::span meshSection = renderStaticMesh->getMeshSection();
 
-                                for (const uint32_t drawCommand : renderStaticMesh->drawCommand())
+                                uint32_t nodeIndex = 0;
+                                for (const auto& node : renderStaticMesh->getMeshNodes())
                                 {
-                                    const auto& section = meshSection[drawCommand];
+                                    const auto& section = meshSection[node.meshSectionIndex];
 
-                                    if (auto lockMaterial = materials[section.materialIndex].lock())
+                                    if (auto lockMaterial = materials[node.materialIndex].lock())
                                     {
                                         if (auto renderMat = lockMaterial->getRenderMaterial())
                                         {
@@ -296,39 +314,39 @@ protected:
                                             cmd.bindDescriptorSet(m_missingTextureSet, 1);
                                         }
                                     }
-
+                                    cmd.pushConstant(&nodeIndex, sizeof(nodeIndex));
+                                    nodeIndex++;
                                     cmd.drawIndexed(section.indexCount, 1, section.firstIndex, section.vertexOffset, 0);
                                 }
                             }
-                        }
-                    }
-                    break;
-                    case DrawIndirect::DrawDriveMethod::CpuIndirect:
-                    {
-
-                        if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
-                        {
-                            if (std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& staticMeshResource =
-                                    renderStaticMesh->getStaticMeshResource())
+                            break;
+                            case DrawIndirect::DrawDriveMethod::CpuIndirect:
                             {
+
+                                cmd.bindPipeline(createOrGetPipeline(
+                                    m_meshPipelineIndirect, "Mesh Pipeline Indirect", m_missingTextureSet,
+                                    staticMeshResource->meshSet, false,
+                                    std::vector{std::wstring(L"DRAW_INDIRECT_EXAMPLE_BINDLESS=1")}));
+
+                                cmd.bindDescriptorSet(m_viewSet, 0);
                                 cmd.bindDescriptorSet(m_missingTextureSet, 1);
+                                cmd.bindDescriptorSet(staticMeshResource->meshSet, 2);
                                 cmd.bindVertexBuffer(0, 0, staticMeshResource->vertexBuffer);
                                 cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
                                                     renderStaticMesh->getIndexType());
 
                                 cmd.drawIndexedIndirect(staticMeshResource->indirectBuffer, 0ull,
-                                                        renderStaticMesh->drawCommand().size());
+                                                        renderStaticMesh->getMeshNodes().size());
+                            }
+                            break;
+                            case DrawIndirect::DrawDriveMethod::GpuIndirect:
+                                break;
+                            default:
+                                break;
                             }
                         }
                     }
-                    break;
-                    case DrawIndirect::DrawDriveMethod::GpuIndirect:
-                        break;
-                    default:
-                        break;
-                    }
                 }
-
                 if (useDynamicRendering)
                     cmd.endRendering();
                 else

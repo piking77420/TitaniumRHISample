@@ -20,7 +20,7 @@ namespace Ti::Assets
         ~StaticMesh() = default;
         StaticMesh(Rendering::RhiThread& rhiThread, std::string name,
                    std::vector<Rendering::StaticMesh::Vertex> vertices, std::vector<uint32_t> indices,
-                   std::vector<Assets::MeshSection> sections, std::vector<uint32_t> drawCommandIndex,
+                   std::vector<Assets::MeshSection> sections, std::vector<MeshNode> meshNodes,
                    std::vector<Assets::AssetWeakRef<Assets::Material>> materials);
 
         bool isCpuAccesible() const

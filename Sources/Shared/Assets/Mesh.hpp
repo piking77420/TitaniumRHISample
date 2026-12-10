@@ -2,6 +2,7 @@
 #define TITANIUM_SAMPLE_ASSETS_MESH_SECTION_H
 
 #include <cstdint>
+#include <Matrix4x4.hpp>
 
 namespace Ti::Assets
 {
@@ -10,8 +11,15 @@ namespace Ti::Assets
         uint32_t firstIndex = 0;
         uint32_t indexCount = 0;
         int32_t vertexOffset = 0;
-        uint32_t materialIndex = 0;
     };
+
+    struct MeshNode // may encodes it
+    {
+        MathLib::Matrix4x4f modelMatrixL;
+        uint32_t materialIndex;
+        uint32_t meshSectionIndex;
+    };
+
 } // namespace Ti::Rendering
 
 #endif // TITANIUM_SAMPLE_ASSETS_MESH_SECTION_H

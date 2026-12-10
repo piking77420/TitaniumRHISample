@@ -24,16 +24,31 @@ namespace Ti::Assets
     namespace
     {
         void generateMeshSectionFromAssimpNode(const aiScene* scene, const aiNode& node,
+                                               const MathLib::Matrix4x4f& parentMatrix,
                                                const std::vector<Assets::MeshSection>& sectionsByMesh,
-                                               std::vector<uint32_t>& meshDrawCommand)
+                                               std::vector<MeshNode>& meshDrawCommand)
         {
+            MathLib::Matrix4x4f nodeLocalMatrix{};
+            static_assert(sizeof(node.mTransformation) == sizeof(nodeLocalMatrix));
+            std::memcpy(nodeLocalMatrix.data(), &node.mTransformation, sizeof(node.mTransformation));
+            // now nodeLocalMatrix has transform local to his parent
+
+            // apply parent LocalMatrix
+            nodeLocalMatrix = parentMatrix * nodeLocalMatrix; // now we have the matrix of the node in local space
+
             for (uint32_t i = 0; i < node.mNumMeshes; ++i)
             {
-                meshDrawCommand.push_back(node.mMeshes[i]);
+                const uint32_t meshSectionIndex = static_cast<uint32_t>(node.mMeshes[i]);
+                aiMesh* aiMesh = scene->mMeshes[meshSectionIndex];
+
+                meshDrawCommand.push_back(MeshNode{.modelMatrixL = nodeLocalMatrix,
+                                                   .materialIndex = static_cast<uint32_t>(aiMesh->mMaterialIndex),
+                                                   .meshSectionIndex = meshSectionIndex});
             }
 
             for (uint32_t i = 0; i < node.mNumChildren; ++i)
-                generateMeshSectionFromAssimpNode(scene, * node.mChildren[i], sectionsByMesh, meshDrawCommand);
+                generateMeshSectionFromAssimpNode(scene, *node.mChildren[i], nodeLocalMatrix, sectionsByMesh,
+                                                  meshDrawCommand);
         }
 
         std::vector<Assets::AssetWeakRef<Assets::Material>> importMaterials(AssetManager& assetManager,
@@ -55,7 +70,7 @@ namespace Ti::Assets
             std::vector<Assets::AssetWeakRef<Assets::Material>> result(scene->mNumMaterials);
             for (unsigned int i = 0; i < scene->mNumMaterials; i++)
             {
-                
+
                 const aiMaterial* importedMaterial = scene->mMaterials[i];
                 if (!importedMaterial || importedMaterial->GetTextureCount(aiTextureType_BASE_COLOR) == 0)
                     continue;
@@ -129,8 +144,8 @@ namespace Ti::Assets
         if (!scene || !scene->HasMeshes())
             return {};
 
-        const std::vector<Assets::AssetWeakRef<Assets::Material>> materials = importMaterials(assetManager, rhiThread, scene,
-                                                                                  m_path);
+        const std::vector<Assets::AssetWeakRef<Assets::Material>> materials =
+            importMaterials(assetManager, rhiThread, scene, m_path);
 
         std::vector<Rendering::StaticMesh::Vertex> vertices;
         std::vector<uint32_t> indices;
@@ -195,12 +210,8 @@ namespace Ti::Assets
                 return {};
             }
 
-            sectionsByMesh[m] = Assets::MeshSection{
-                firstIndex,
-                static_cast<uint32_t>(indices.size() - firstIndex),
-                vertexOffset, 
-                mesh->mMaterialIndex
-            };
+            sectionsByMesh[m] =
+                Assets::MeshSection{firstIndex, static_cast<uint32_t>(indices.size() - firstIndex), vertexOffset};
         }
 
         if (!scene->mRootNode)
@@ -208,13 +219,13 @@ namespace Ti::Assets
             return {};
         }
 
-        std::vector<uint32_t> meshDrawCommandIndex;
-        generateMeshSectionFromAssimpNode(scene, *scene->mRootNode, sectionsByMesh, meshDrawCommandIndex);
+        std::vector<MeshNode> meshDrawCommandIndex;
+        generateMeshSectionFromAssimpNode(scene, *scene->mRootNode, MathLib::Matrix4x4f::identity(), sectionsByMesh,
+                                          meshDrawCommandIndex);
 
         return assetManager.create<StaticMesh>(rhiThread, m_path.stem().string(), std::move(vertices),
                                                std::move(indices), std::move(sectionsByMesh),
-                                               std::move(meshDrawCommandIndex),
-                                               std::move(materials));
+                                               std::move(meshDrawCommandIndex), std::move(materials));
     }
 
 } // namespace Ti::Assets

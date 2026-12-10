@@ -33,14 +33,18 @@ namespace Ti::Rendering
         {
             TiRHI::Buffer vertexBuffer;
             TiRHI::Buffer indexBuffer;
-            TiRHI::Buffer meshSectionSSBOBuffer;
+            TiRHI::Buffer meshSectionStructuredBuffer;
+            TiRHI::Buffer meshNodeStructuredBuffer;
             TiRHI::Buffer indirectBuffer;
+            TiRHI::DescriptorSet meshSet;
 
             explicit StaticMeshResource(TiRHI::Device& device, uint32_t newIndexCount, TiRHI::IndexType newType)
                 : vertexBuffer(device)
                 , indexBuffer(device)
-                , meshSectionSSBOBuffer(device)
+                , meshSectionStructuredBuffer(device)
+                , meshNodeStructuredBuffer(device)
                 , indirectBuffer(device)
+                , meshSet(device)
             {
             }
         };
@@ -48,7 +52,7 @@ namespace Ti::Rendering
         StaticMesh() = delete;
         explicit StaticMesh(RhiThread& rhiThread, std::string_view staticMeshName, std::vector<Vertex> verticies,
                             std::vector<uint32_t> indicies, std::vector<MeshSection> meshSection,
-                            std::vector<uint32_t> meshDrawCommand);
+                            std::vector<Rendering::MeshNode> meshNode);
         ~StaticMesh() override = default;
 
         bool isValid() const;
@@ -88,15 +92,14 @@ namespace Ti::Rendering
             }};
         }
 
-
-        std::optional<StaticMeshResource>& getStaticMeshResource() 
+        std::optional<StaticMeshResource>& getStaticMeshResource()
         {
             return m_staticMeshResource; // maybe mutable
         }
 
-        std::span<const uint32_t> drawCommand() const
+        std::span<const MeshNode> getMeshNodes() const
         {
-            return m_drawCommand;
+            return m_meshNodes;
         }
 
         std::span<const MeshSection> getMeshSection() const
@@ -108,7 +111,7 @@ namespace Ti::Rendering
         std::optional<StaticMeshResource> m_staticMeshResource;
         // Can be used my the host to record commands
         std::vector<MeshSection> m_meshSection;
-        std::vector<uint32_t> m_drawCommand;
+        std::vector<MeshNode> m_meshNodes;
         uint32_t m_indexCount = 0;
         TiRHI::IndexType m_indexType{};
     };
