@@ -1,6 +1,7 @@
 #include <iostream>
 #include <print>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <filesystem>
@@ -40,6 +41,28 @@ using namespace std::literals;
 using namespace Ti::ShaderCompiler;
 namespace fs = std::filesystem;
 
+namespace
+{
+    using BoundsVertex = std::array<float, 3>;
+
+    constexpr std::array<BoundsVertex, 8> BoxVertices{{
+        {0.0f, 0.0f, 0.0f},
+        {1.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f},
+        {1.0f, 1.0f, 0.0f},
+        {0.0f, 0.0f, 1.0f},
+        {1.0f, 0.0f, 1.0f},
+        {0.0f, 1.0f, 1.0f},
+        {1.0f, 1.0f, 1.0f},
+    }};
+
+    constexpr std::array<uint16_t, 24> BoxIndices{
+        0, 1, 1, 3, 3, 2, 2, 0,
+        4, 5, 5, 7, 7, 6, 6, 4,
+        0, 4, 1, 5, 2, 6, 3, 7,
+    };
+}
+
 struct CloneFrustumView
 {
     MathLib::Matrix4x4f cloneClipToCurrentClip;
@@ -59,9 +82,11 @@ public:
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
+        , m_meshBoundsVertexBuffer(getDevice())
+        , m_meshBoundsIndexBuffer(getDevice())
+        , m_drawCloneFrustum(getDevice())
         , m_indirectMaterialBuffer(getDevice())
         , m_bindlessMaterialSet(getDevice())
-        , m_drawCloneFrustum(getDevice())
     {
         const fs::path meshPath = fs::path(TITANIUM_RESOURCE_DIR) / "Model/Sponza/glTF/Sponza.gltf";
         m_meshToLoad = loadAsyncStaticMesh(meshPath);
@@ -71,6 +96,7 @@ public:
             {
                 setupSceneRenderPass();
                 setupDrawCloneFrustum();
+                setupMeshBoundsBuffers();
             });
     }
 
@@ -95,6 +121,12 @@ protected:
     std::optional<TiRHI::GraphicPipeline> m_meshPipeline;
 
     std::optional<TiRHI::GraphicPipeline> m_meshPipelineIndirect;
+
+    std::optional<TiRHI::GraphicPipeline> m_meshBoundsPipeline;
+    TiRHI::Buffer m_meshBoundsVertexBuffer;
+    TiRHI::Buffer m_meshBoundsIndexBuffer;
+    bool m_showMeshBounds = false;
+    std::array<float, 3> m_meshBoundsColor{1.0f, 0.8f, 0.1f};
 
     TiRHI::GraphicPipeline m_drawCloneFrustum;
 
@@ -208,20 +240,8 @@ protected:
         m_cloneCamera.camera = m_camera;
     }
 
-    void cloneCameraGui()
+    void drawRenderingControls()
     {
-        ImGui::Checkbox("Clone Camera freeze", &m_cloneCamera.freezeCloneCamera);
-        ImGui::ColorPicker3("Clone Camera frustum color", reinterpret_cast<float*>(&m_cloneCamera.frustumColor));
-    }
-
-    void onUpdate() final
-    {
-        CameraExemple::onUpdate();
-        onUpdateMeshLoaded();
-        updateCloneCamera();
-        ImGui::Begin(std::string(getName()).c_str());
-
-        // Draw Method
         const auto features = getRhiThread().getDevice().getFeaturesEnable();
         const bool isSupported = std::ranges::find(features, TiRHI::AdapterFeatures::DrawIndirect) != features.end();
         if (isSupported)
@@ -229,23 +249,27 @@ protected:
             constexpr const char* drawMethods[] = {"CPU", "CPU Indirect", "GPU Indirect"};
             int currentMethod = static_cast<int>(m_drawDriveMethod);
 
-            if (ImGui::Combo("Draw Method", &currentMethod, drawMethods, IM_ARRAYSIZE(drawMethods)))
+            if (ImGui::Combo("Draw method", &currentMethod, drawMethods, IM_ARRAYSIZE(drawMethods)))
             {
                 m_drawDriveMethod = static_cast<DrawDriveMethod>(currentMethod);
             }
-            ImGui::Separator();
+            if (m_drawDriveMethod == DrawDriveMethod::GpuIndirect)
+            {
+                ImGui::TextDisabled("GPU indirect mode currently draws debug geometry only.");
+            }
         }
         else
         {
             ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "Draw Indirect is not supported.");
         }
 
-        // Mesh transform
-        ImGui::DragFloat3("Position", reinterpret_cast<float*>(&m_meshPosition));
-        ImGui::DragFloat3("Rotation", reinterpret_cast<float*>(&m_meshRotation));
-        ImGui::DragFloat3("Scaling", reinterpret_cast<float*>(&m_meshScaling));
+        if (m_meshToLoad)
+            ImGui::TextDisabled("Loading scene...");
+        else if (m_staticMesh.expired())
+            ImGui::TextDisabled("Scene unavailable.");
 
-        if (ImGui::Button("Swap MissingTexture"))
+        ImGui::Separator();
+        if (ImGui::Button("Swap fallback texture"))
         {
             std::scoped_lock _(getRhiThread().lock());
             getRhiThread().pushRhiCommand(
@@ -265,8 +289,61 @@ protected:
                     ping = (ping + 1) % 2;
                 });
         }
+    }
 
-        cloneCameraGui();
+    void drawDebugControls()
+    {
+        if (!ImGui::BeginTabBar("DebugTabs"))
+            return;
+
+        if (ImGui::BeginTabItem("Mesh Bounds"))
+        {
+            ImGui::Checkbox("Show mesh AABBs", &m_showMeshBounds);
+            ImGui::ColorEdit3("AABB color", m_meshBoundsColor.data());
+            ImGui::EndTabItem();
+        }
+
+        if (ImGui::BeginTabItem("Camera Frustum"))
+        {
+            ImGui::Checkbox("Freeze clone camera", &m_cloneCamera.freezeCloneCamera);
+            ImGui::ColorEdit3("Frustum color", reinterpret_cast<float*>(&m_cloneCamera.frustumColor));
+            ImGui::EndTabItem();
+        }
+
+        ImGui::EndTabBar();
+    }
+
+    void onUpdate() final
+    {
+        CameraExemple::onUpdate();
+        onUpdateMeshLoaded();
+        updateCloneCamera();
+
+        ImGui::SetNextWindowSize(ImVec2(370.0f, 190.0f), ImGuiCond_FirstUseEver);
+        if (ImGui::Begin(getName().data()) && ImGui::BeginTabBar("SampleTabs"))
+        {
+            if (ImGui::BeginTabItem("Rendering"))
+            {
+                drawRenderingControls();
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem("Transform"))
+            {
+                ImGui::DragFloat3("Position", reinterpret_cast<float*>(&m_meshPosition));
+                ImGui::DragFloat3("Rotation", reinterpret_cast<float*>(&m_meshRotation));
+                ImGui::DragFloat3("Scale", reinterpret_cast<float*>(&m_meshScaling));
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem("Debug"))
+            {
+                drawDebugControls();
+                ImGui::EndTabItem();
+            }
+
+            ImGui::EndTabBar();
+        }
 
         ImGui::End();
     }
@@ -299,6 +376,75 @@ protected:
         cmd.bindPipeline(m_drawCloneFrustum);
         cmd.pushConstant(&cloneFrustumView, sizeof(cloneFrustumView));
         cmd.draw(24, 1, 0, 0);
+    }
+
+    void setupMeshBoundsBuffers()
+    {
+        if (!m_meshBoundsVertexBuffer.setName("Mesh AABB Vertex Buffer")
+                 .setSize(std::span(BoxVertices).size_bytes())
+                 .setUpdateMode(TiRHI::BufferUpdateMode::Static)
+                 .setUsage(TiRHI::BufferUsage::Vertex | TiRHI::BufferUsage::CopyDestination)
+                 .build() ||
+            !m_meshBoundsIndexBuffer.setName("Mesh AABB Index Buffer")
+                 .setSize(std::span(BoxIndices).size_bytes())
+                 .setUpdateMode(TiRHI::BufferUpdateMode::Static)
+                 .setUsage(TiRHI::BufferUsage::Index | TiRHI::BufferUsage::CopyDestination)
+                 .build())
+        {
+            TI_LOG_FATAL(Rendering, "Failed to build mesh AABB geometry buffers");
+        }
+
+        pushRhiOnRecordCommand(
+            [this](TiRHI::Device&, TiRHI::CommandList& cmd)
+            {
+                cmd.transitionResource(m_meshBoundsVertexBuffer, TiRHI::ResourceState::CopyDestination);
+                cmd.uploadBuffer(m_meshBoundsVertexBuffer, 0, std::as_bytes(std::span(BoxVertices)));
+                cmd.transitionResource(m_meshBoundsVertexBuffer, TiRHI::ResourceState::VertexBuffer);
+
+                cmd.transitionResource(m_meshBoundsIndexBuffer, TiRHI::ResourceState::CopyDestination);
+                cmd.uploadBuffer(m_meshBoundsIndexBuffer, 0, std::as_bytes(std::span(BoxIndices)));
+                cmd.transitionResource(m_meshBoundsIndexBuffer, TiRHI::ResourceState::IndexBuffer);
+            });
+    }
+
+    void drawMeshBounds(TiRHI::CommandList& cmd, TiRHI::DescriptorSet& meshSet, uint32_t nodeCount)
+    {
+        TiRHI::DebugScope _(cmd, "Draw Mesh AABBs");
+        if (!m_meshBoundsPipeline)
+        {
+            m_meshBoundsPipeline.emplace(compilePsoVertexFrag(
+                "Shaders/DrawInstancedDrawDebug.hlsl"sv, L"drawMeshBounds.vert.spriv", L"drawMeshBounds.pixel.spriv"));
+
+            auto& pipeline = *m_meshBoundsPipeline;
+            pipeline.setName("Mesh AABB Pipeline")
+                .setDescriptorSetLayoutEntries(std::array{m_viewSet.asEntry(0), meshSet.asEntry(1)})
+                .setVertexBindingDescription(std::array{TiRHI::VertexBindingDescription{
+                    .binding = 0, .stride = sizeof(BoundsVertex), .vertexInputRate = TiRHI::VertexInputRate::Vertex}})
+                .setVertexInputAttributeDescription(std::array{TiRHI::VertexInputAttributeDescription{
+                    .binding = 0, .location = 0, .format = TiRHI::Format::R32G32B32Float, .offset = 0}})
+                .setPushConstant(
+                    TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Pixel, .size = sizeof(m_meshBoundsColor)})
+                .setPrimitiveTopology(TiRHI::PrimitiveTopology::LineList)
+                .setDepthTest(false);
+
+            if (getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
+                pipeline.setRenderTarget(&m_renderTargets);
+            else
+                pipeline.setRenderPassDescritptor(&m_renderPassDescriptor);
+
+            if (!pipeline.build())
+            {
+                TI_LOG_FATAL(Core, "Failed to build pipeline {}", pipeline.getName());
+            }
+        }
+
+        cmd.bindPipeline(*m_meshBoundsPipeline);
+        cmd.bindDescriptorSet(m_viewSet, 0);
+        cmd.bindDescriptorSet(meshSet, 1);
+        cmd.bindVertexBuffer(0, 0, m_meshBoundsVertexBuffer);
+        cmd.bindIndexBuffer(m_meshBoundsIndexBuffer, 0, TiRHI::IndexType::UInt16);
+        cmd.pushConstant(m_meshBoundsColor.data(), sizeof(m_meshBoundsColor));
+        cmd.drawIndexed(static_cast<uint32_t>(BoxIndices.size()), nodeCount, 0, 0, 0);
     }
 
     void drawForward(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
@@ -464,6 +610,12 @@ protected:
                                 break;
                             default:
                                 break;
+                            }
+
+                            if (m_showMeshBounds && !renderStaticMesh->getMeshNodes().empty())
+                            {
+                                drawMeshBounds(cmd, staticMeshResource->meshSet,
+                                               static_cast<uint32_t>(renderStaticMesh->getMeshNodes().size()));
                             }
                         }
                     }

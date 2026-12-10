@@ -24,10 +24,15 @@ namespace Ti::Assets
 
         for (const auto& assetMeshSection : sections)
         {
-            auto& meshSect = renderMeshSection.emplace_back();
-            meshSect.firstIndex = assetMeshSection.firstIndex;
-            meshSect.indexCount = assetMeshSection.indexCount;
-            meshSect.vertexOffset = assetMeshSection.vertexOffset;
+            const auto& min = assetMeshSection.boundsMin;
+            const auto& max = assetMeshSection.boundsMax;
+            renderMeshSection.push_back(Rendering::MeshSection{
+                .firstIndex = assetMeshSection.firstIndex,
+                .indexCount = assetMeshSection.indexCount,
+                .vertexOffset = assetMeshSection.vertexOffset,
+                .boundsMin = {min[0], min[1], min[2], 0.0f},
+                .boundsMax = {max[0], max[1], max[2], 0.0f},
+            });
         }
 
         std::vector<Rendering::MeshNode> renderMeshNodes;

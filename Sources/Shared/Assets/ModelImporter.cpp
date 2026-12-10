@@ -139,7 +139,8 @@ namespace Ti::Assets
 
         const aiScene* scene = importer.ReadFile(
             m_path.string(), aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_JoinIdenticalVertices |
-                                 aiProcess_ImproveCacheLocality | aiProcess_PreTransformVertices | aiProcess_FlipUVs);
+                                 aiProcess_ImproveCacheLocality | aiProcess_PreTransformVertices | aiProcess_FlipUVs |
+                                 aiProcess_GenBoundingBoxes);
 
         if (!scene || !scene->HasMeshes())
             return {};
@@ -210,8 +211,13 @@ namespace Ti::Assets
                 return {};
             }
 
-            sectionsByMesh[m] =
-                Assets::MeshSection{firstIndex, static_cast<uint32_t>(indices.size() - firstIndex), vertexOffset};
+            sectionsByMesh[m] = Assets::MeshSection{
+                .firstIndex = firstIndex,
+                .indexCount = static_cast<uint32_t>(indices.size() - firstIndex),
+                .vertexOffset = vertexOffset,
+                .boundsMin = {mesh->mAABB.mMin.x, mesh->mAABB.mMin.y, mesh->mAABB.mMin.z},
+                .boundsMax = {mesh->mAABB.mMax.x, mesh->mAABB.mMax.y, mesh->mAABB.mMax.z},
+            };
         }
 
         if (!scene->mRootNode)

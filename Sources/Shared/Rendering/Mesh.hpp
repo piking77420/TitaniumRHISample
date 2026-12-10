@@ -6,11 +6,14 @@
 
 namespace Ti::Rendering
 {
-    struct MeshSection
+    struct alignas(16) MeshSection
     {
         uint32_t firstIndex = 0;
         uint32_t indexCount = 0;
         int32_t vertexOffset = 0;
+        uint32_t padding = 0;
+        std::array<float, 4> boundsMin{};
+        std::array<float, 4> boundsMax{};
     };
 
     struct alignas(16) MeshNode
@@ -21,7 +24,7 @@ namespace Ti::Rendering
         uint32_t padding[2] = {};
     };
 
-    static_assert(sizeof(MeshSection) == 12);
+    static_assert(sizeof(MeshSection) == 48);
     static_assert(sizeof(MeshNode) == 80);
 
 } // namespace Ti::Rendering
