@@ -10,8 +10,12 @@ set(SOURCES
     Log.cpp
     Log.hpp
     Path.hpp
+    StrongId.cpp
+    StrongId.hpp
     Thread.cpp
     Thread.hpp
+    UUID.cpp
+    UUID.hpp
 )
 
 add_library(Core STATIC ${SOURCES})

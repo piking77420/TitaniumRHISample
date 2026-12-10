@@ -6,23 +6,43 @@
 
 #include <Assets/AssetReference.hpp>
 #include <Assets/Image.hpp>
+#include <Assets/Sampler.hpp>
+
+namespace Ti::Rendering
+{
+    class Texture;
+    class RhiThread;
+} // namespace Rendering
 
 namespace Ti::Assets
 {
-    class Texture
+    class Texture : public Asset
     {
     public:
-        Texture() = default;
         ~Texture() = default;
-        explicit Texture(AssetStrongRef<const Image> image);
+        explicit Texture() = default;
 
-        const AssetWeakRef<const Image>& getImage() const noexcept
+        explicit Texture(Rendering::RhiThread& thread, AssetStrongRef<const Image> image);
+
+        std::shared_ptr<const Rendering::Texture> getTexture() const
+        {
+            return m_texture;
+        }
+
+        std::shared_ptr<Rendering::Texture> getTexture()
+        {
+            return m_texture;
+        }
+
+        AssetWeakRef<const Image> getImage() const
         {
             return m_image;
         }
 
     private:
         AssetWeakRef<const Image> m_image;
+
+        std::shared_ptr<Rendering::Texture> m_texture;
     };
 
 } // namespace Ti::Assets

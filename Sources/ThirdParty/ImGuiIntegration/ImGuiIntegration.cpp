@@ -1,11 +1,13 @@
 #include <ImGuiIntegration/ImGuiIntegration.hpp>
 
+#include <Core/Log.hpp>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <GLFW/glfw3.h>
 
 #if defined(TITANIUM_VULKAN)
 #include <imgui_impl_vulkan.h>
+#include <Vulkan/Private/RHIToVulkan.hpp>
 #endif //  defined(TITANIUM_VULKAN)
 #if defined(TITANIUM_DIRECT_X12)
 #include <backends/imgui_impl_dx12.h>
@@ -68,11 +70,26 @@ namespace Ti::ThirdParty
         init_info.MinImageCount = swapchain.getImageCount();
         init_info.ImageCount = swapchain.getImageCount();
         init_info.Allocator = nullptr;
-        init_info.PipelineInfoMain.RenderPass = swapchain.getRenderPassDescriptor().getNativeRenderPass();
         init_info.PipelineInfoMain.Subpass = 0;
         init_info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
         init_info.CheckVkResultFn = check_vk_result;
-        ImGui_ImplVulkan_Init(&init_info);
+        init_info.UseDynamicRendering = m_device->isUsing(TiRHI::AdapterFeatures::DynamicRendering);
+        if (init_info.UseDynamicRendering)
+        {
+            init_info.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
+            const vk::Format f = TiRHI::Vulkan::Private::toVulkan(swapchain.getFormat());
+            init_info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = (VkFormat*)&f;
+            init_info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+            init_info.PipelineInfoMain.RenderPass = VK_NULL_HANDLE;
+        }
+        else
+        {
+            init_info.PipelineInfoMain.RenderPass = swapchain.getRenderPassDescriptor().getNativeRenderPass();
+        }
+        if (!ImGui_ImplVulkan_Init(&init_info))
+        {
+            TI_LOG_FATAL(Rendering, "Failed to init imgui");
+        }
 #endif // defined(TITANIUM_VULKAN)
 
         return true;

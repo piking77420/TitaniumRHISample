@@ -3,10 +3,21 @@ cmake_minimum_required(VERSION 3.26)
 set(SOURCES
     Asset.hpp
     Asset.cpp
+    AssetManager.cpp
+    AssetManager.hpp
     AssetReference.hpp
+    AssetStorage/AssetStorage.cpp
+    AssetStorage/AssetStorage.hpp
+    AssetStorage/EditorAssetStorage.cpp
+    AssetStorage/EditorAssetStorage.hpp
+    AssetStorage/PackageAssetStorage.cpp
+    AssetStorage/PackageAssetStorage.hpp
+    Sampler.cpp
+    Sampler.hpp
     Image.cpp
     Image.hpp
-    MeshSection.hpp
+    Material.cpp
+    Material.hpp
     ModelImporter.cpp
     ModelImporter.hpp
     StaticMesh.cpp

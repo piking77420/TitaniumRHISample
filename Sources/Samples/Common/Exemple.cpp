@@ -46,8 +46,8 @@ namespace Ti::Common
     }
 
     auto Common::Exemple::compileShader(
-        const char* filePath, const std::span<const Ti::ShaderCompiler::Compiler::ShaderEntryPoint>& shaderEntryPoint)
-        -> std::vector<CompileModuleData>
+        const char* filePath, const std::span<const Ti::ShaderCompiler::Compiler::ShaderEntryPoint>& shaderEntryPoint,
+        const std::vector<std::wstring>& defines) -> std::vector<CompileModuleData>
     {
         namespace fs = std::filesystem;
         using namespace Ti::ShaderCompiler;
@@ -85,21 +85,29 @@ namespace Ti::Common
             return Compiler::ApiTarget::Spirv;
         };
 
-        std::vector<std::wstring_view> defines;
+        std::vector<std::wstring_view> definesView;
+        definesView.reserve(defines.size() + 1);
 #if defined(TITANIUM_VULKAN)
-        defines.push_back(L"VULKAN=1");
+        definesView.push_back(L"VULKAN=1");
 #elif defined(TITANIUM_DIRECT_X12)
-        defines.push_back(L"DIRECT_X12=1");
+        definesView.push_back(L"DIRECT_X12=1");
 #else
 #error "Unsupported graphics API"
 #endif
+
+        for (const auto& wstring : defines)
+        {
+            definesView.emplace_back(std::wstring_view(wstring));
+        }
 
         Compiler::GetCodeInfo info;
         // clang-format off
         info.setCode(std::span(data.get(), size))
         .setApiTarget(getShaderCompilerApi())
         .setEntryPoints(shaderEntryPoint)
-            .setDefines(defines).setMatrixConvention(Ti::ShaderCompiler::Compiler::MatrixConvention::Coloms);
+            .setIncludePath(m_shaderIncludePath.c_str())
+            .setDefines(definesView).setMatrixConvention(Ti::ShaderCompiler::Compiler::MatrixConvention::Coloms);
+        // clang-format on
 
         std::expected modulesCode = m_shaderCompiler.getCode(info);
 
@@ -115,7 +123,6 @@ namespace Ti::Common
                 printCompilerError(std::get<Compiler::GetCodeError>(error));
             }
 
-
             return {};
         }
 
@@ -124,73 +131,72 @@ namespace Ti::Common
         if (codes.size() != shaderEntryPoint.size())
         {
             TI_LOG_ERROR(ShaderCompiler, "Missmatch size between entry point and module code");
-            return{};
+            return {};
         }
 
-        auto toStringFromW = [](const std::wstring_view& ws)
-            {
-                return std::string{ws.begin(), ws.end()};
-            };
+        auto toStringFromW = [](const std::wstring_view& ws) { return std::string{ws.begin(), ws.end()}; };
 
         auto toRhi = [](Ti::ShaderCompiler::Compiler::ShaderStage compilerStage) -> TiRHI::ShaderStage
+        {
+            switch (compilerStage)
             {
-                switch (compilerStage)
-	            {
-		            case Ti::ShaderCompiler::Compiler::ShaderStage::Vertex:
-                     return TiRHI::ShaderStage::Vertex;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Hull:
-                     return TiRHI::ShaderStage::Hull;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Domain:
-                     return TiRHI::ShaderStage::Domain;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Geometry:
-                     return TiRHI::ShaderStage::Geometry;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Pixel:
-                     return TiRHI::ShaderStage::Pixel;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Amplification:
-                     return TiRHI::ShaderStage::Amplification;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Mesh:
-                     return TiRHI::ShaderStage::Mesh;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Compute:
-                     return TiRHI::ShaderStage::Compute;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::RayGeneration:
-                     return TiRHI::ShaderStage::RayGeneration;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::AnyHit:
-                     return TiRHI::ShaderStage::AnyHit;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::ClosestHit:
-                     return TiRHI::ShaderStage::ClosestHit;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Miss:
-                     return TiRHI::ShaderStage::Miss;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Intersection:
-                     return TiRHI::ShaderStage::Intersection;
-                    case Ti::ShaderCompiler::Compiler::ShaderStage::Callable:
-                     return TiRHI::ShaderStage::Callable;
-                    default:
-                     TI_LOG_ERROR(ShaderCompiler, "Unknow shader stage");
-	            }
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Vertex:
+                return TiRHI::ShaderStage::Vertex;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Hull:
+                return TiRHI::ShaderStage::Hull;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Domain:
+                return TiRHI::ShaderStage::Domain;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Geometry:
+                return TiRHI::ShaderStage::Geometry;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Pixel:
+                return TiRHI::ShaderStage::Pixel;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Amplification:
+                return TiRHI::ShaderStage::Amplification;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Mesh:
+                return TiRHI::ShaderStage::Mesh;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Compute:
+                return TiRHI::ShaderStage::Compute;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::RayGeneration:
+                return TiRHI::ShaderStage::RayGeneration;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::AnyHit:
+                return TiRHI::ShaderStage::AnyHit;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::ClosestHit:
+                return TiRHI::ShaderStage::ClosestHit;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Miss:
+                return TiRHI::ShaderStage::Miss;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Intersection:
+                return TiRHI::ShaderStage::Intersection;
+            case Ti::ShaderCompiler::Compiler::ShaderStage::Callable:
+                return TiRHI::ShaderStage::Callable;
+            default:
+                TI_LOG_ERROR(ShaderCompiler, "Unknow shader stage");
+            }
 
-                return {};
-            };
+            return {};
+        };
 
         std::vector<CompileModuleData> compileModuleData;
         compileModuleData.reserve(codes.size());
 
         for (size_t i = 0; i < codes.size(); i++)
-		{
-			 auto& moduleData = compileModuleData.emplace_back();
-             moduleData.data = std::move(codes[i]);
-             moduleData.entryPoint = toStringFromW(shaderEntryPoint[i].entryPoint);
-             moduleData.stage = toRhi(shaderEntryPoint[i].stage);
-		}
+        {
+            auto& moduleData = compileModuleData.emplace_back();
+            moduleData.data = std::move(codes[i]);
+            moduleData.entryPoint = toStringFromW(shaderEntryPoint[i].entryPoint);
+            moduleData.stage = toRhi(shaderEntryPoint[i].stage);
+        }
 
         return compileModuleData;
     }
 
-
-    TiRHI::GraphicPipeline Exemple::compilePsoVertexFrag(std::string_view shaderName, std::wstring_view vertexModuleOutPutName, std::wstring_view pixelModuleOutPutName)
+    TiRHI::GraphicPipeline Exemple::compilePsoVertexFrag(std::string_view shaderName,
+                                                         std::wstring_view vertexModuleOutPutName,
+                                                         std::wstring_view pixelModuleOutPutName,
+                                                         const std::vector<std::wstring>& defines)
     {
-         using namespace Ti::ShaderCompiler;
+        using namespace Ti::ShaderCompiler;
 
-          const std::vector<Compiler::ShaderEntryPoint> entryPoint = {
+        const std::vector<Compiler::ShaderEntryPoint> entryPoint = {
             Compiler::ShaderEntryPoint{.stage = Compiler::ShaderStage::Vertex,
                                        .entryPoint = L"VSMain"sv,
                                        .outPutModuleName = vertexModuleOutPutName},
@@ -198,8 +204,8 @@ namespace Ti::Common
                                        .entryPoint = L"PSMain"sv,
                                        .outPutModuleName = pixelModuleOutPutName}};
 
-        std::vector<CompileModuleData> moduleDatas =
-            compileShader((std::filesystem::path(TITANIUM_RESOURCE_DIR) / shaderName).generic_string().c_str(), entryPoint);
+        std::vector<CompileModuleData> moduleDatas = compileShader(
+            (std::filesystem::path(TITANIUM_RESOURCE_DIR) / shaderName).generic_string().c_str(), entryPoint, defines);
 
         TiRHI::GraphicPipeline pipeline(getDevice());
         for (auto& moduleDatas : moduleDatas)

@@ -40,6 +40,5 @@ VSOutput VSMain(uint vertexID : SV_VertexID)
 float4 PSMain(VSOutput input) : SV_TARGET0
 {
     float4 texColor = float4(input.color, 1.0);
-
     return texColor;
 }

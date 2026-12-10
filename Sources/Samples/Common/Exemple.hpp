@@ -20,13 +20,16 @@ namespace Ti::Common
         Exemple() = delete;
         virtual ~Exemple() = default;
 
-        Exemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable = {})
+        Exemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable = {})
             : Ti::Plateform::BaseExemple(std::move(name), std::move(featuresToEnable))
+            , m_shaderIncludePath((std::filesystem::path(TITANIUM_RESOURCE_DIR) / "Shaders/Include").generic_wstring())
         {
         }
 
     protected:
         Ti::ShaderCompiler::Compiler m_shaderCompiler;
+
+        std::wstring m_shaderIncludePath;
 
         void printCompilerError(Ti::ShaderCompiler::Compiler::GetCodeError error);
 
@@ -39,11 +42,13 @@ namespace Ti::Common
 
         [[nodiscard]] std::vector<CompileModuleData>
         compileShader(const char* filePath,
-                      const std::span<const Ti::ShaderCompiler::Compiler::ShaderEntryPoint>& shaderEntryPoint);
+                      const std::span<const Ti::ShaderCompiler::Compiler::ShaderEntryPoint>& shaderEntryPoint,
+                      const std::vector<std::wstring>& defines = {});
 
         TiRHI::GraphicPipeline compilePsoVertexFrag(std::string_view shaderName,
                                                     std::wstring_view vertexModuleOutPutName,
-                                                    std::wstring_view pixelModuleOutPutName);
+                                                    std::wstring_view pixelModuleOutPutName,
+                                                    const std::vector<std::wstring>& defines = {});
     };
 
 } // Ti::Common

@@ -1,6 +1,7 @@
 #include <Plateform/BaseExemple.hpp>
 #include <Core/Log.hpp>
 #include <utility>
+
 using namespace std::literals;
 namespace Ti::Plateform
 {
@@ -8,12 +9,14 @@ namespace Ti::Plateform
     {
     }
 
-    BaseExemple::BaseExemple(std::string name, std::vector<TiRHI::Adapter::Features> featuresToEnable)
+    BaseExemple::BaseExemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable)
         : App(std::move(name))
         , m_window(static_cast<int>(WindowWidthBaseSize), static_cast<int>(WindowHeightBaseSize), getName().data())
         , m_rhiThread(m_window.getWindowHandle(), static_cast<uint32_t>(m_window.getWidth()),
                       static_cast<uint32_t>(m_window.getHeight()), featuresToEnable)
+        , m_geometryManager(m_rhiThread)
     {
+
         if (!m_imguiIntegration.build(getDevice(), getWindow(), getSwapChain()))
             TI_LOG_ERROR(Core, "Failed to Init Imgui");
     }
@@ -28,52 +31,90 @@ namespace Ti::Plateform
         // m_device.wait();
         const uint32_t width = static_cast<uint32_t>(m_window.getWidth());
         const uint32_t height = static_cast<uint32_t>(m_window.getHeight());
-        m_rhiThread.pushRhiCommand(
-            [width, height](Rendering::RhiThread& thread)
-            {
-                if (!thread.getSwapChain().setWidth(width).setHeight(height).recreateSwapChain(thread.getSurface()))
-                    TI_LOG_ERROR(RHI, "Failed to recreate swap chain after resize");
-            });
-        m_rhiThread.consumeCommands();
+
+        {
+            std::scoped_lock _(getRhiThread().lock());
+            m_rhiThread.pushRhiCommand(
+                [width, height](Rendering::RhiThread& thread)
+                {
+                    if (!thread.getSwapChain().setWidth(width).setHeight(height).recreateSwapChain(thread.getSurface()))
+                        TI_LOG_ERROR(RHI, "Failed to recreate swap chain after resize");
+                });
+            // consume imidiate
+            m_rhiThread.consumeCommands();
+        }
         onResizeWindow();
     }
 
-    void BaseExemple::record(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
+    std::optional<TiRHI::AcquiredFrame> BaseExemple::record(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
     {
         if (!cmd.beginRecord())
-            return;
+            return std::nullopt;
 
-        m_rhiThread.consumeOnRecordRhiCommands();
-
-        onRecord(cmd, swapChain);
-
+        // TODO change acquire strategy
+        std::optional<TiRHI::AcquiredFrame> acquire;
         {
-            TiRHI::DebugScope _(cmd, "SwapChain Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
-            TiRHI::RenderTargets& renderTarget = swapChain.getCurrentRenderTargets();
+            TiRHI::TimeStampScope frameTimeStamp(cmd, "Frame");
+            m_rhiThread.consumeOnRecordRhiCommands();
+            onRecord(cmd, swapChain);
 
-            TiRHI::Rect2D renderArea{};
-            renderArea.setExtend(swapChain.getExtend());
-
-            std::array<TiRHI::ClearValueColor, 1> clearColor;
-            clearColor[0].color = AppClearColor;
-            TiRHI::BeginRenderPass renderPass{};
-            renderPass.setRenderArea(renderArea).setClearColors(clearColor);
-
-            cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::RenderTarget);
-            if (cmd.beginRenderPass(renderPass, renderTarget))
             {
-                onSwapChainRenderPass(cmd, swapChain);
+                TiRHI::TimeStampScope timeStampSwapChain(cmd, "SwapChain Pass");
+                acquire = {swapChain.acquireNextImage()};
 
+                TiRHI::DebugScope _(cmd, "SwapChain Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
+                TiRHI::RenderTargets& renderTarget = swapChain.getCurrentRenderTargets();
+
+                TiRHI::Rect2D renderArea{};
+                renderArea.setExtend(swapChain.getExtend());
+
+                std::array<std::array<float, 4>, 1> clearColor{AppClearColor};
+
+                cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::RenderTarget);
+
+                auto recordSwapChainContents = [&]()
                 {
-                    TiRHI::DebugScope _(cmd, "Imgui Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
-                    m_imguiIntegration.record(cmd);
-                }
+                    onSwapChainRenderPass(cmd, swapChain);
 
-                cmd.endRenderPass();
+                    {
+                        TiRHI::DebugScope _(cmd, "Imgui Pass"sv, std::array{1.0f, 1.0f, 0.0f, 1.0f});
+                        m_imguiIntegration.record(cmd);
+                    }
+                };
+
+                if (getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
+                {
+                    const std::array colorTargets{TiRHI::BeginRendering::ColorTarget{
+                        .loadOp = TiRHI::LoadOp::Clear,
+                        .storeOp = TiRHI::StoreOp::Store,
+                        .clearColor = AppClearColor}};
+                    TiRHI::BeginRendering beginRendering{};
+                    beginRendering.colorTargets = colorTargets;
+                    beginRendering.renderArea = renderArea;
+
+                    if (cmd.beginRendering(beginRendering, renderTarget))
+                    {
+                        recordSwapChainContents();
+                        cmd.endRendering();
+                    }
+                }
+                else
+                {
+                    TiRHI::BeginRenderPass renderPass{};
+                    renderPass.setRenderArea(renderArea).setClearColors(clearColor);
+                    if (cmd.beginRenderPass(renderPass, renderTarget))
+                    {
+                        recordSwapChainContents();
+                        cmd.endRenderPass();
+                    }
+                }
+                cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::Present);
             }
-            cmd.transitionResource(swapChain.getCurrentSwapChainTexture(), TiRHI::ResourceState::Present);
         }
+
         cmd.endRecord();
+
+        return *acquire;
     }
 
     void BaseExemple::update()
@@ -96,27 +137,33 @@ namespace Ti::Plateform
             m_imguiIntegration.newFrame();
             handleResize();
             update();
+
+
+            // Could on other thread for sake of simplicty of exemple only assets are loaded async
+            // but you could put this scope on his own thread
             {
+                std::scoped_lock _(m_rhiThread.lock());
                 m_rhiThread.consumeCommands();
                 TiRHI::Device& device = getDevice();
                 TiRHI::SwapChain& swapChain = getSwapChain();
                 TiRHI::CommandList& commandList = m_rhiThread.getCommandList();
 
-                device.beginFrame();
                 render();
 
-                std::array frames = {swapChain.acquireNextImage()};
-
-                if (frames[0].getSucces())
+                device.beginFrame();
+                // TODO change acquire struct
+                std::optional<TiRHI::AcquiredFrame> acquire = record(commandList, swapChain);
+                if (acquire)
                 {
-                    record(commandList, swapChain);
+                    std::array<TiRHI::AcquiredFrame, 1> acFrame = {*acquire};
 
                     const std::array submitDesc = {
-                        TiRHI::Device::SubmitPresentDesc{.commandList = &commandList, .acquireFrames = frames}};
+                        TiRHI::Device::SubmitPresentDesc{.commandList = &commandList, .acquireFrames = acFrame}};
 
                     device.submitPresent(submitDesc);
-                    getRHI().nextFrame();
                 }
+
+                getRHI().nextFrame();
             }
         }
         getDevice().wait();

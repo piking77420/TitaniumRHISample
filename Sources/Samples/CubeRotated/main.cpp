@@ -18,8 +18,6 @@
 #include <GLFW/glfw3.h>
 
 #include <Common/CameraExemple.hpp>
-#include <Assets/Image.hpp>
-#include <Assets/Texture.hpp>
 #include <Rendering/Texture.hpp>
 #include <Io/File.hpp>
 #include <Core/Camera.hpp>
@@ -35,11 +33,6 @@
 using namespace std::literals;
 using namespace Ti::ShaderCompiler;
 namespace fs = std::filesystem;
-
-struct FrameConstantBuffer
-{
-    MathLib::Matrix4x4f wvp;
-} frameConstantBuffer;
 
 struct Vertex
 {
@@ -112,19 +105,19 @@ public:
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
-        , m_texture(getDevice())
         , m_vertexBuffer(getDevice())
         , m_indexBuffer(getDevice())
-        , m_rootConstantBuffer(getDevice())
         , m_cubeSet(getDevice())
         , m_cubePipeline(getDevice())
     {
-        setupSceneRenderPass();
-        setupTexture();
-        setupVertexDescription();
-        setupBuffer();
-        setupDescriptorSet();
-        setupPipeline();
+        pushRhiCommand([this](Ti::Rendering::RhiThread& thread)
+            {
+                setupSceneRenderPass();
+                setupVertexDescription();
+                setupBuffer();
+                setupDescriptorSet();
+                setupPipeline();
+            });
     }
 
 protected:
@@ -134,13 +127,9 @@ protected:
 
     TiRHI::RenderPassDescriptor m_renderPassDescriptor;
 
-    TiRHI::Texture m_texture;
-
     TiRHI::Buffer m_vertexBuffer;
 
     TiRHI::Buffer m_indexBuffer;
-
-    TiRHI::Buffer m_rootConstantBuffer;
 
     TiRHI::DescriptorSet m_cubeSet;
 
@@ -177,6 +166,7 @@ protected:
 
     void onRender()
     {
+        CameraExemple::onRender();
         const float aspect = static_cast<float>(getWindow().getWidth()) / static_cast<float>(getWindow().getHeight());
         const MathLib::Matrix4x4f projection = Ti::Core::Math::perspectiveRH(1.39626f, aspect, 0.1f, 1000.0f);
         assert(projection == m_camera.getProjection());
@@ -200,8 +190,7 @@ protected:
             TiRHI::Rect2D renderArea{};
             renderArea.setExtend({m_renderTargets.getWidth(), m_renderTargets.getHeight()});
 
-            std::array<TiRHI::ClearValueColor, 1> clearColor;
-            clearColor[0].color = AppClearColor;
+            std::array<std::array<float, 4>, 1> clearColor = {AppClearColor};
 
             TiRHI::ClearValueDepthStencil clearColorStencil;
             clearColorStencil.depth = 1.0f;
@@ -276,40 +265,6 @@ protected:
         }
     }
 
-    void setupTexture()
-    {
-        Ti::Assets::Image image(fs::path(TITANIUM_RESOURCE_DIR) / "DiamondOre.png");
-
-        if (!image)
-        {
-            TI_LOG_FATAL(Core, "Failed to load image");
-        }
-
-        {
-            const bool result =
-                m_texture.setName("Sampled Texture")
-                    .setWidth(image.getWidth())
-                    .setHeight(image.getHeight())
-                    .setFlags(TiRHI::TextureFlags::CopyDestination | TiRHI::TextureFlags::ShaderResource)
-                    .setFormat(TiRHI::Format::R8G8B8A8UNorm)
-                    .setType(TiRHI::TextureType::Texture2D)
-                    .build();
-
-            if (!result)
-            {
-                TI_LOG_FATAL(Core, "Failed to build texure");
-            }
-        }
-
-        pushRhiOnRecordCommand(
-            [this, size = image.getTotalSize(), data = std::move(image).acquireData()](TiRHI::Device& device,
-                                                                                       TiRHI::CommandList& command)
-            {
-                command.upload2d(m_texture, std::as_bytes(std::span(data.get(), size)));
-                command.transitionResource(m_texture, TiRHI::ResourceState::ShaderResource);
-            });
-    }
-
     void setupVertexDescription()
     {
         m_vertexBindingDescription[0].binding = 0;
@@ -339,6 +294,7 @@ protected:
             .setVertexBindingDescription(m_vertexBindingDescription)
             .setVertexInputAttributeDescription(m_vertexInputAttributeDescription)
             .setRenderPassDescritptor(&m_renderPassDescriptor)
+            .setDepthTest(true)
             .setDepthCompareOp(TiRHI::CompareOp::Less);
 
         if (!m_cubePipeline.build())
@@ -350,15 +306,21 @@ protected:
     void setupDescriptorSet()
     {
         const bool success =
-            m_cubeSet.setName("Cube Set")
-                .bindSampledTexture(TiRHI::ShaderStageFlags::Pixel, &m_texture, &m_samplerNearestRepeat, 0)
-                .bindConstantBuffer(TiRHI::ShaderStageFlags::Vertex, &m_rootConstantBuffer, 1)
+            m_cubeSet.declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                .declare<TiRHI::DescriptorSet::ConstantBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
+                .setName("Cube Set")
                 .build();
 
         if (!success)
         {
             TI_LOG_FATAL(Rendering, "Failed to build descriptor set");
         }
+
+        using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
+        m_cubeSet.write<TiRHI::DescriptorSet::SampledTexture>(
+            0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
+        using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
+        m_cubeSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1, ConstantBufferValues{&m_rootConstantBuffer});
     }
 
     void setupBuffer()
@@ -378,6 +340,7 @@ protected:
         pushRhiOnRecordCommand(
             [this, verticiesToUpload = vertices](TiRHI::Device& device, TiRHI::CommandList& command)
             {
+                command.transitionResource(m_vertexBuffer, TiRHI::ResourceState::CopyDestination);
                 command.uploadBuffer(m_vertexBuffer, 0,
                                      std::as_bytes(std::span(verticiesToUpload.data(), verticiesToUpload.size())));
                 command.transitionResource(m_vertexBuffer, TiRHI::ResourceState::VertexBuffer);
@@ -404,19 +367,6 @@ protected:
                                      std::as_bytes(std::span(indicesToUpload.data(), indicesToUpload.size())));
                 command.transitionResource(m_indexBuffer, TiRHI::ResourceState::IndexBuffer);
             });
-
-        success = m_rootConstantBuffer.setName("ConstantBuffer")
-                      .setMemoryType(TiRHI::BufferMemoryType::Upload)
-                      .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
-                      .setUsage(TiRHI::BufferUsage::Constant)
-                      .setSize(getDevice().alignConstantBuffer(sizeof(frameConstantBuffer)))
-                      .build();
-
-        if (!success)
-        {
-            TI_LOG_FATAL(Rendering, "Failed to build ConstantBuffer Buffer");
-            return;
-        }
     }
 };
 

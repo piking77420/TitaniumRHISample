@@ -6,9 +6,10 @@
 #include <vector>
 
 #include <Assets/Asset.hpp>
-#include <Assets/MeshSection.hpp>
+#include <Assets/Mesh.hpp>
+#include <Assets/Material.hpp>
 #include <Rendering/StaticMesh.hpp>
-#include <Assets/MeshSection.hpp>
+#include <Rendering/GeometryManager.hpp>
 
 namespace Ti::Assets
 {
@@ -19,22 +20,34 @@ namespace Ti::Assets
         ~StaticMesh() = default;
         StaticMesh(Rendering::RhiThread& rhiThread, std::string name,
                    std::vector<Rendering::StaticMesh::Vertex> vertices, std::vector<uint32_t> indices,
-                   std::vector<MeshSection> sections);
+                   std::vector<Assets::MeshSection> sections, std::vector<MeshNode> meshNodes,
+                   std::vector<Assets::AssetWeakRef<Assets::Material>> materials);
+
+        bool isCpuAccesible() const
+        {
+            return m_cpuAccesible;
+        }
 
         std::shared_ptr<Rendering::StaticMesh> getStaticMesh() const
         {
             return m_staticMesh;
         }
 
-        const std::vector<MeshSection>& getSections() const noexcept
+        const std::vector<Assets::MeshSection>& getSections() const noexcept
         {
             return m_sections;
+        }
+
+        std::span<const Assets::AssetWeakRef<Assets::Material>> getMaterials() const
+        {
+            return m_materials;
         }
 
     private:
         std::vector<Rendering::StaticMesh::Vertex> m_vertices;
         std::vector<uint32_t> m_indices;
-        std::vector<MeshSection> m_sections;
+        std::vector<Assets::MeshSection> m_sections;
+        std::vector<Assets::AssetWeakRef<Assets::Material>> m_materials;
         std::shared_ptr<Rendering::StaticMesh> m_staticMesh;
         bool m_cpuAccesible = false;
     };

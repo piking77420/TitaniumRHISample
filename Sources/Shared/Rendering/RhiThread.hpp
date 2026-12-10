@@ -19,7 +19,7 @@ namespace Ti::Rendering
     {
     public:
         RhiThread(TiRHI::WindowHandle windowHandle, uint32_t width, uint32_t height,
-                  std::vector<TiRHI::Adapter::Features> featuresToEnable = {});
+                  std::vector<TiRHI::AdapterFeatures> featuresToEnable = {});
         ~RhiThread();
 
         TiRHI::RHI& getRHI()
@@ -59,7 +59,6 @@ namespace Ti::Rendering
 
         void pushRhiCommand(RhiCommand rhiCommand)
         {
-            std::scoped_lock _(m_lock);
             m_rhiCommands.push_back(std::move(rhiCommand));
         }
 
@@ -67,14 +66,18 @@ namespace Ti::Rendering
 
         void pushOnRecordCommand(RhiOnRecordCommand rhiCommand)
         {
-            std::scoped_lock _(m_lock);
             m_rhiCommandOnRecord.push_back(std::move(rhiCommand));
         }
 
         void consumeOnRecordRhiCommands();
 
+        std::mutex& lock()
+        {
+            return m_lock;
+        }
+
     private:
-        static constexpr size_t ImageCount = 3;
+        static constexpr size_t ImageCount = 2;
 
         TiRHI::RHI m_rhi;
 

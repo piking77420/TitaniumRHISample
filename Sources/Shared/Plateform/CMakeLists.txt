@@ -18,6 +18,8 @@ target_include_directories(
 )
 
 target_link_libraries(Plateform
+    PUBLIC
+        Assets
     PRIVATE
         glfw
         TitaniumRHI

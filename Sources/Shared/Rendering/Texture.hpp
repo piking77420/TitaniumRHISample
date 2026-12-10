@@ -6,6 +6,8 @@
 #include <filesystem>
 
 #include <Titanium/TitaniumHeader.hpp>
+#include <Assets/Image.hpp>
+#include <Assets/AssetReference.hpp>
 #include <Rendering/GpuResource.hpp>
 
 namespace Ti::Assets
@@ -19,11 +21,15 @@ namespace Ti::Rendering
     class Texture : public GpuResource
     {
     public:
-        Texture(TiRHI::Device& device);
         virtual ~Texture() = default;
-        Texture(TiRHI::Device& device, const Assets::Texture& assetsTexture);
+        Texture(RhiThread& rhiThread, Assets::AssetWeakRef<const Assets::Image> image, std::string name);
 
         TiRHI::Texture& getRhiTexture()
+        {
+            return m_texture;
+        }
+
+        const TiRHI::Texture& getRhiTexture() const
         {
             return m_texture;
         }

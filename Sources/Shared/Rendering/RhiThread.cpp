@@ -33,14 +33,15 @@ namespace Ti::Rendering
     }
 
     RhiThread::RhiThread(TiRHI::WindowHandle windowHandle, uint32_t width, uint32_t height,
-                         std::vector<TiRHI::Adapter::Features> featuresToEnable)
+                         std::vector<TiRHI::AdapterFeatures> featuresToEnable)
         : m_rhi(
               []() -> TiRHI::RhiCreate
               {
                   TiRHI::RhiCreate create;
-                  create.useDebugLabel = true;
-                  create.frameInFlight = 3;
                   create.logCallback = debugCallBack;
+                  create.frameInFlight = 2;
+                  create.useDebugLabel = true;
+                  create.useTimeStamp = true;
 
                   return create;
               }())
@@ -60,7 +61,7 @@ namespace Ti::Rendering
                 .setFeaturesEnable(featuresToEnable)
                 .build(m_surface, m_rhi.getAdapters());
         TI_LOG_INFO(Core, "Device Choosen : {}",  m_device.getSourceAdapter(m_rhi).getName());
-        // clang-format
+        // clang-format on
 
 
          // clang-format off
@@ -71,7 +72,7 @@ namespace Ti::Rendering
             .setVsync(true)
             .setImageCount(ImageCount)
             .build(m_surface);
-         // clang-format
+         // clang-format on
 
             // clang-format off
             m_cmdList
@@ -84,8 +85,6 @@ namespace Ti::Rendering
 
     void RhiThread::consumeCommands()
     {
-        std::scoped_lock _(m_lock);
-
         for (auto& f : m_rhiCommands)
             f(*this);
         m_rhiCommands.clear();
@@ -93,8 +92,6 @@ namespace Ti::Rendering
 
     void RhiThread::consumeOnRecordRhiCommands()
     {
-        std::scoped_lock _(m_lock);
-
         for (auto& f : m_rhiCommandOnRecord)
             f(getDevice(), m_cmdList);
         m_rhiCommandOnRecord.clear();

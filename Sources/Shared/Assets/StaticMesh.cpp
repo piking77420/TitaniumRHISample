@@ -1,14 +1,16 @@
 #include <Assets/StaticMesh.hpp>
 
 #include <utility>
+#include <Rendering/Mesh.hpp>
 
 namespace Ti::Assets
 {
     StaticMesh::StaticMesh(Rendering::RhiThread& rhiThread, std::string name,
                            std::vector<Rendering::StaticMesh::Vertex> vertices, std::vector<uint32_t> indices,
-                           std::vector<MeshSection> sections)
+                           std::vector<Assets::MeshSection> sections, std::vector<MeshNode> meshNodes,
+                           std::vector<Assets::AssetWeakRef<Assets::Material>> materials)
         : Asset(std::move(name))
-        , m_sections(std::move(sections))
+        , m_materials(std::move(materials))
     {
         if (m_cpuAccesible)
         {
@@ -16,7 +18,32 @@ namespace Ti::Assets
             m_indices = indices;
             m_sections = sections;
         }
-        m_staticMesh.reset(new Rendering::StaticMesh(rhiThread, getName(), std::move(vertices), std::move(indices)));
+
+        std::vector<Rendering::MeshSection> renderMeshSection;
+        renderMeshSection.reserve(sections.size());
+
+        for (const auto& assetMeshSection : sections)
+        {
+            auto& meshSect = renderMeshSection.emplace_back();
+            meshSect.firstIndex = assetMeshSection.firstIndex;
+            meshSect.indexCount = assetMeshSection.indexCount;
+            meshSect.vertexOffset = assetMeshSection.vertexOffset;
+        }
+
+        std::vector<Rendering::MeshNode> renderMeshNodes;
+        renderMeshNodes.reserve(meshNodes.size());
+        for (const auto& meshNode : meshNodes)
+        {
+            auto& meshNodeRender = renderMeshNodes.emplace_back();
+            static_assert(sizeof(meshNodeRender.modelMatrixL) == sizeof(meshNode.modelMatrixL));
+            std::memcpy(meshNodeRender.modelMatrixL.data(), meshNode.modelMatrixL.data(),
+                        sizeof(meshNodeRender.modelMatrixL));
+            meshNodeRender.materialIndex = meshNode.materialIndex;
+            meshNodeRender.meshSectionIndex = meshNode.meshSectionIndex;
+        }
+
+        m_staticMesh.reset(new Rendering::StaticMesh(rhiThread, getName(), std::move(vertices), std::move(indices),
+                                                     std::move(renderMeshSection), std::move(renderMeshNodes)));
     }
 
 } // namespace Ti::Assets
