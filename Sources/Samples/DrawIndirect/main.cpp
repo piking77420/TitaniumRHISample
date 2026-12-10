@@ -40,6 +40,12 @@ using namespace std::literals;
 using namespace Ti::ShaderCompiler;
 namespace fs = std::filesystem;
 
+struct CloneFrustumView
+{
+    MathLib::Matrix4x4f cloneClipToCurrentClip;
+    MathLib::Vector3f color;
+};
+
 class DrawIndirect : public Ti::Common::CameraExemple
 {
 public:
@@ -55,11 +61,17 @@ public:
         , m_renderPassDescriptor(getDevice())
         , m_indirectMaterialBuffer(getDevice())
         , m_bindlessMaterialSet(getDevice())
+        , m_drawCloneFrustum(getDevice())
     {
         const fs::path meshPath = fs::path(TITANIUM_RESOURCE_DIR) / "Model/Sponza/glTF/Sponza.gltf";
         m_meshToLoad = loadAsyncStaticMesh(meshPath);
         std::scoped_lock _(getRhiThread().lock());
-        pushRhiCommand([this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread) { setupSceneRenderPass(); });
+        pushRhiCommand(
+            [this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread)
+            {
+                setupSceneRenderPass();
+                setupDrawCloneFrustum();
+            });
     }
 
 protected:
@@ -84,6 +96,8 @@ protected:
 
     std::optional<TiRHI::GraphicPipeline> m_meshPipelineIndirect;
 
+    TiRHI::GraphicPipeline m_drawCloneFrustum;
+
     MathLib::Vector3f m_meshPosition = MathLib::Vector3f::zero();
 
     MathLib::Vector3f m_meshRotation = MathLib::Vector3f::zero();
@@ -91,7 +105,17 @@ protected:
     MathLib::Vector3f m_meshScaling = MathLib::Vector3f(1.f, 1.f, 1.f);
 
     TiRHI::Buffer m_indirectMaterialBuffer;
+
     TiRHI::DescriptorSet m_bindlessMaterialSet;
+
+    struct CloneCamera
+    {
+        Ti::Core::Camera camera;
+        MathLib::Vector3f frustumColor{1.0f, 1.0f, 1.0f};
+        bool freezeCloneCamera = false;
+    };
+
+    CloneCamera m_cloneCamera{.camera = m_camera};
 
     void onResizeWindow() final
     {
@@ -177,10 +201,24 @@ protected:
             });
     }
 
+    void updateCloneCamera()
+    {
+        if (m_cloneCamera.freezeCloneCamera)
+            return;
+        m_cloneCamera.camera = m_camera;
+    }
+
+    void cloneCameraGui()
+    {
+        ImGui::Checkbox("Clone Camera freeze", &m_cloneCamera.freezeCloneCamera);
+        ImGui::ColorPicker3("Clone Camera frustum color", reinterpret_cast<float*>(&m_cloneCamera.frustumColor));
+    }
+
     void onUpdate() final
     {
         CameraExemple::onUpdate();
         onUpdateMeshLoaded();
+        updateCloneCamera();
         ImGui::Begin(std::string(getName()).c_str());
 
         // Draw Method
@@ -228,6 +266,8 @@ protected:
                 });
         }
 
+        cloneCameraGui();
+
         ImGui::End();
     }
 
@@ -235,12 +275,10 @@ protected:
     {
         CameraExemple::onRender();
         const float aspect = static_cast<float>(getWindow().getWidth()) / static_cast<float>(getWindow().getHeight());
-        const MathLib::Matrix4x4f projection = Ti::Core::Math::perspectiveRH(1.39626f, aspect, 0.1f, 1000.0f);
-        assert(projection == m_camera.getProjection());
+
         const MathLib::Matrix4x4f model =
             MathLib::trs<float>(m_meshPosition, m_meshRotation * MathLib::DegToRadf, m_meshScaling);
-        const MathLib::Matrix4x4f wvp = projection * m_camera.getView() * model;
-
+        const MathLib::Matrix4x4f wvp = m_camera.getProjection() * m_camera.getView() * model;
         if (std::byte* ptr = m_rootConstantBuffer.beginDynamicUpdate())
         {
             MathLib::Matrix4x4f* m = reinterpret_cast<MathLib::Matrix4x4f*>(ptr);
@@ -248,6 +286,19 @@ protected:
 
             m_rootConstantBuffer.endDynamicUpdate();
         }
+    }
+
+    void drawCloneFrustum(TiRHI::CommandList& cmd)
+    {
+        TiRHI::DebugScope _(cmd, "Draw Frustum");
+        CloneFrustumView cloneFrustumView;
+        cloneFrustumView.cloneClipToCurrentClip =
+            m_camera.getViewProjection() * m_cloneCamera.camera.getViewProjectionInverse();
+        cloneFrustumView.color = m_cloneCamera.frustumColor;
+
+        cmd.bindPipeline(m_drawCloneFrustum);
+        cmd.pushConstant(&cloneFrustumView, sizeof(cloneFrustumView));
+        cmd.draw(24, 1, 0, 0);
     }
 
     void drawForward(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
@@ -338,6 +389,9 @@ protected:
                     return *pipeline;
                 };
 
+                // draw the frustum first
+                drawCloneFrustum(cmd);
+
                 if (auto staticMesh = m_staticMesh.lock())
                 {
                     std::span<const Ti::Assets::AssetWeakRef<Ti::Assets::Material>> materials =
@@ -426,6 +480,32 @@ protected:
     void onRecord(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain) final
     {
         drawForward(cmd, swapChain);
+    }
+
+    void setupDrawCloneFrustum()
+    {
+        m_drawCloneFrustum = TiRHI::GraphicPipeline(
+            compilePsoVertexFrag("Shaders/DrawFrustum.hlsl"sv, L"drawFrustum.vert.spriv", L"drawFrustum.pixel.spriv"));
+
+        m_drawCloneFrustum.setName(std::string("Draw Frsutum"))
+            .setDepthTest(true)
+            .setPrimitiveTopology(TiRHI::PrimitiveTopology::LineList)
+            .setDepthCompareOp(TiRHI::CompareOp::Less);
+
+        m_drawCloneFrustum.setPushConstant(
+            TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex | TiRHI::ShaderStageFlags::Pixel,
+                                .size = sizeof(CloneFrustumView)});
+        const bool useDynamicRendering = getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering);
+
+        if (useDynamicRendering)
+            m_drawCloneFrustum.setRenderTarget(&m_renderTargets);
+        else
+            m_drawCloneFrustum.setRenderPassDescritptor(&m_renderPassDescriptor);
+
+        if (!m_drawCloneFrustum.build())
+        {
+            TI_LOG_FATAL(Core, "Failed to build pipeline {}", m_drawCloneFrustum.getName());
+        }
     }
 
     void setupSceneRenderPass()
