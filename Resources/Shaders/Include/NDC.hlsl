@@ -3,8 +3,26 @@
 
 // TODO Add Corners but revesed Z Buffer
 
+
 // Reversed-Z NDC (Vulkan / D3D12)
 static const float3 FrustumCorners[8] =
+{
+    // Near plane
+    float3(-1, -1, 0),
+    float3( 1, -1, 0),
+    float3( 1,  1, 0),
+    float3(-1,  1, 0),
+
+    // Far plane
+    float3(-1, -1, 1),
+    float3( 1, -1, 1),
+    float3( 1,  1, 1),
+    float3(-1,  1, 1)
+};
+
+
+// Reversed-Z NDC (Vulkan / D3D12)
+static const float3 FrustumCornersReversed[8] =
 {
     // Near plane
     float3(-1, -1, 1),
