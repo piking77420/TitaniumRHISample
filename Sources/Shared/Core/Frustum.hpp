@@ -17,6 +17,10 @@ namespace Ti::Core
 
         explicit Frustum(const MathLib::Matrix4x4f& inverseViewProjection);
 
+        bool inside(const MathLib::Vector3f& spherePos, float radiusSq) const;
+
+        bool inside(const MathLib::Vector4f& min, const MathLib::Vector4f& max) const;
+
     private:
         enum struct FrustumPlane : uint32_t
         {
@@ -48,7 +52,7 @@ namespace Ti::Core
         };
 
         // TODO constexpr
-        const std::array<MathLib::Vector4f, static_cast<size_t>(FrustumCorner::Count)> m_ndcCorner = {
+        static inline std::array<MathLib::Vector4f, static_cast<size_t>(FrustumCorner::Count)> m_ndcCorner = {
             // Near plane
             MathLib::Vector4f(-1.0f, -1.0f, 0.0f, 1.0f), MathLib::Vector4f(1.0f, -1.0f, 0.0f, 1.0f),
             MathLib::Vector4f(1.0f, 1.0f, 0.0f, 1.0f), MathLib::Vector4f(-1.0f, 1.0f, 0.0f, 1.0f),

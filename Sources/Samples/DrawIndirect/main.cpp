@@ -30,6 +30,7 @@
 #include <Core/Math/EasingFunction.hpp>
 #include <Core/Math/Projection.hpp>
 #include <Core/Math/View.hpp>
+#include <Core/Frustum.hpp>
 #include <Rendering/Material.hpp>
 #include <Common/CameraController.hpp>
 #include <Rendering/StaticMesh.hpp>
@@ -57,9 +58,7 @@ namespace
     }};
 
     constexpr std::array<uint16_t, 24> BoxIndices{
-        0, 1, 1, 3, 3, 2, 2, 0,
-        4, 5, 5, 7, 7, 6, 6, 4,
-        0, 4, 1, 5, 2, 6, 3, 7,
+        0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7,
     };
 }
 
@@ -123,9 +122,13 @@ protected:
     std::optional<TiRHI::GraphicPipeline> m_meshPipelineIndirect;
 
     std::optional<TiRHI::GraphicPipeline> m_meshBoundsPipeline;
+
     TiRHI::Buffer m_meshBoundsVertexBuffer;
+
     TiRHI::Buffer m_meshBoundsIndexBuffer;
+
     bool m_showMeshBounds = false;
+
     std::array<float, 3> m_meshBoundsColor{1.0f, 0.8f, 0.1f};
 
     TiRHI::GraphicPipeline m_drawCloneFrustum;
@@ -139,6 +142,8 @@ protected:
     TiRHI::Buffer m_indirectMaterialBuffer;
 
     TiRHI::DescriptorSet m_bindlessMaterialSet;
+
+    Ti::Core::Frustum m_frustum;
 
     struct CloneCamera
     {
@@ -238,6 +243,7 @@ protected:
         if (m_cloneCamera.freezeCloneCamera)
             return;
         m_cloneCamera.camera = m_camera;
+        m_frustum = Ti::Core::Frustum(m_cloneCamera.camera.getViewProjectionInverse());
     }
 
     void drawRenderingControls()
