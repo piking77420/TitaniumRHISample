@@ -6,14 +6,14 @@
 
 namespace Ti::Rendering
 {
-    struct alignas(16) MeshSection
+    struct alignas(16) MeshSection // TODO better layout 
     {
         uint32_t firstIndex = 0;
         uint32_t indexCount = 0;
         int32_t vertexOffset = 0;
         uint32_t padding = 0;
-        std::array<float, 4> boundsMin{};
-        std::array<float, 4> boundsMax{};
+        std::array<float, 3> boundsMin{};
+        std::array<float, 3> boundsMax{};
     };
 
     struct alignas(16) MeshNode

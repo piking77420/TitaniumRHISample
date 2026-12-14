@@ -3,6 +3,7 @@
 
 #include <Vector4.hpp>
 #include <Vector3.hpp>
+#include <Matrix4x4.hpp>
 
 namespace Ti::Core::Bound
 {
@@ -50,6 +51,8 @@ namespace Ti::Core::Bound
         {
             return AxisAlignedBoundingBox(MathLib::Vector4f::min(a.min, b.min), MathLib::Vector4f::max(a.max, b.max));
         }
+
+        static AxisAlignedBoundingBox transform(const AxisAlignedBoundingBox& aabb, const MathLib::Matrix4x4f& model);
 
         bool isEmpty() const
         {

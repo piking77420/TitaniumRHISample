@@ -11,33 +11,39 @@ namespace Ti::Assets
                            std::vector<Assets::AssetWeakRef<Assets::Material>> materials)
         : Asset(std::move(name))
         , m_materials(std::move(materials))
+        , m_sections(std::move(sections))
+        , m_meshNodes(std::move(meshNodes))
     {
         if (m_cpuAccesible)
         {
             m_vertices = vertices;
             m_indices = indices;
-            m_sections = sections;
         }
 
         std::vector<Rendering::MeshSection> renderMeshSection;
-        renderMeshSection.reserve(sections.size());
+        renderMeshSection.reserve(m_sections.size());
 
-        for (const auto& assetMeshSection : sections)
+        for (const auto& assetMeshSection : m_sections)
         {
-            const auto& min = assetMeshSection.boundsMin;
-            const auto& max = assetMeshSection.boundsMax;
-            renderMeshSection.push_back(Rendering::MeshSection{
+            Rendering::MeshSection& meshSection = renderMeshSection.emplace_back(Rendering::MeshSection{
                 .firstIndex = assetMeshSection.firstIndex,
                 .indexCount = assetMeshSection.indexCount,
                 .vertexOffset = assetMeshSection.vertexOffset,
-                .boundsMin = {min[0], min[1], min[2], 0.0f},
-                .boundsMax = {max[0], max[1], max[2], 0.0f},
+                .padding = 0u,
+                .boundsMin = {},
+                .boundsMax = {},
             });
+
+            std::memcpy(meshSection.boundsMin.data(), reinterpret_cast<const float*>(&assetMeshSection.aabb.min),
+                        sizeof(meshSection.boundsMin));
+
+            std::memcpy(meshSection.boundsMax.data(), reinterpret_cast<const float*>(&assetMeshSection.aabb.max),
+                sizeof(meshSection.boundsMax));
         }
 
         std::vector<Rendering::MeshNode> renderMeshNodes;
-        renderMeshNodes.reserve(meshNodes.size());
-        for (const auto& meshNode : meshNodes)
+        renderMeshNodes.reserve(m_meshNodes.size());
+        for (const auto& meshNode : m_meshNodes)
         {
             auto& meshNodeRender = renderMeshNodes.emplace_back();
             static_assert(sizeof(meshNodeRender.modelMatrixL) == sizeof(meshNode.modelMatrixL));

@@ -47,18 +47,36 @@ namespace
     using BoundsVertex = std::array<float, 3>;
 
     constexpr std::array<BoundsVertex, 8> BoxVertices{{
-        {0.0f, 0.0f, 0.0f},
-        {1.0f, 0.0f, 0.0f},
-        {0.0f, 1.0f, 0.0f},
-        {1.0f, 1.0f, 0.0f},
-        {0.0f, 0.0f, 1.0f},
-        {1.0f, 0.0f, 1.0f},
-        {0.0f, 1.0f, 1.0f},
+        {-1.0f, -1.0f, -1.0f},
+        {1.0f, -1.0f, -1.0f},
+        {-1.0f, 1.0f, -1.0f},
+        {1.0f, 1.0f, -1.0f},
+        {-1.0f, -1.0f, 1.0f},
+        {1.0f, -1.0f, 1.0f},
+        {-1.0f, 1.0f, 1.0f},
         {1.0f, 1.0f, 1.0f},
     }};
 
     constexpr std::array<uint16_t, 24> BoxIndices{
         0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7,
+    };
+
+    struct alignas(16) PushConstantBound
+    {
+        MathLib::Matrix4x4f model = MathLib::Matrix4x4f{};
+        std::array<float, 3> color;
+        uint32_t meshNodeIndex;
+    };
+
+    struct PushConstantCpuDrawDrivend
+    {
+        MathLib::Matrix4x4f model{};
+        uint32_t nodeIndex;
+    };
+
+    struct PushConstantCpuIndirect
+    {
+        MathLib::Matrix4x4f model{};
     };
 }
 
@@ -139,20 +157,21 @@ protected:
 
     MathLib::Vector3f m_meshScaling = MathLib::Vector3f(1.f, 1.f, 1.f);
 
+    MathLib::Matrix4x4f m_meshModel = MathLib::Matrix4x4f::identity();
+
     TiRHI::Buffer m_indirectMaterialBuffer;
 
     TiRHI::DescriptorSet m_bindlessMaterialSet;
 
-    Ti::Core::Frustum m_frustum;
-
     struct CloneCamera
     {
         Ti::Core::Camera camera;
+        Ti::Core::Frustum frustumW;
         MathLib::Vector3f frustumColor{1.0f, 1.0f, 1.0f};
         bool freezeCloneCamera = false;
     };
 
-    CloneCamera m_cloneCamera{.camera = m_camera};
+    CloneCamera m_cloneCamera;
 
     void onResizeWindow() final
     {
@@ -243,7 +262,7 @@ protected:
         if (m_cloneCamera.freezeCloneCamera)
             return;
         m_cloneCamera.camera = m_camera;
-        m_frustum = Ti::Core::Frustum(m_cloneCamera.camera.getViewProjectionInverse());
+        m_cloneCamera.frustumW = Ti::Core::Frustum(m_cloneCamera.camera.getViewProjectionInverse());
     }
 
     void drawRenderingControls()
@@ -325,6 +344,8 @@ protected:
         onUpdateMeshLoaded();
         updateCloneCamera();
 
+        m_meshModel = MathLib::trs<float>(m_meshPosition, m_meshRotation * MathLib::DegToRadf, m_meshScaling);
+
         ImGui::SetNextWindowSize(ImVec2(370.0f, 190.0f), ImGuiCond_FirstUseEver);
         if (ImGui::Begin(getName().data()) && ImGui::BeginTabBar("SampleTabs"))
         {
@@ -357,18 +378,6 @@ protected:
     void onRender()
     {
         CameraExemple::onRender();
-        const float aspect = static_cast<float>(getWindow().getWidth()) / static_cast<float>(getWindow().getHeight());
-
-        const MathLib::Matrix4x4f model =
-            MathLib::trs<float>(m_meshPosition, m_meshRotation * MathLib::DegToRadf, m_meshScaling);
-        const MathLib::Matrix4x4f wvp = m_camera.getProjection() * m_camera.getView() * model;
-        if (std::byte* ptr = m_rootConstantBuffer.beginDynamicUpdate())
-        {
-            MathLib::Matrix4x4f* m = reinterpret_cast<MathLib::Matrix4x4f*>(ptr);
-            *m = wvp;
-
-            m_rootConstantBuffer.endDynamicUpdate();
-        }
     }
 
     void drawCloneFrustum(TiRHI::CommandList& cmd)
@@ -429,7 +438,8 @@ protected:
                 .setVertexInputAttributeDescription(std::array{TiRHI::VertexInputAttributeDescription{
                     .binding = 0, .location = 0, .format = TiRHI::Format::R32G32B32Float, .offset = 0}})
                 .setPushConstant(
-                    TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Pixel, .size = sizeof(m_meshBoundsColor)})
+                    TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex | TiRHI::ShaderStageFlags::Pixel,
+                                        .size = sizeof(PushConstantBound)})
                 .setPrimitiveTopology(TiRHI::PrimitiveTopology::LineList)
                 .setDepthTest(false);
 
@@ -444,13 +454,32 @@ protected:
             }
         }
 
+        PushConstantBound pushConstant{};
+
         cmd.bindPipeline(*m_meshBoundsPipeline);
         cmd.bindDescriptorSet(m_viewSet, 0);
         cmd.bindDescriptorSet(meshSet, 1);
         cmd.bindVertexBuffer(0, 0, m_meshBoundsVertexBuffer);
         cmd.bindIndexBuffer(m_meshBoundsIndexBuffer, 0, TiRHI::IndexType::UInt16);
-        cmd.pushConstant(m_meshBoundsColor.data(), sizeof(m_meshBoundsColor));
-        cmd.drawIndexed(static_cast<uint32_t>(BoxIndices.size()), nodeCount, 0, 0, 0);
+
+        if (auto staticMesh = m_staticMesh.lock())
+        {
+            const auto& nodes = staticMesh->getNodes();
+            for (uint32_t nodeIndex = 0; nodeIndex < nodeCount; ++nodeIndex)
+            {
+                const auto& node = nodes[nodeIndex];
+                const auto& meshSection = staticMesh->getSections()[node.meshSectionIndex];
+                Ti::Core::Bound::AxisAlignedBoundingBox aabb =
+                    Ti::Core::Bound::AxisAlignedBoundingBox::transform(meshSection.aabb, m_meshModel);
+                // TODO write element by end to avoid Vector3 cast
+                pushConstant.model =
+                    MathLib::trs(aabb.getCenter().xyz(), MathLib::Quaternionf::identity(), aabb.getExtent().xyz());
+                pushConstant.color = m_meshBoundsColor;
+                pushConstant.meshNodeIndex = nodeIndex;
+                cmd.pushConstant(&pushConstant, sizeof(pushConstant));
+                cmd.drawIndexed(static_cast<uint32_t>(BoxIndices.size()), 1, 0, 0, 0);
+            }
+        }
     }
 
     void drawForward(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain)
@@ -506,7 +535,7 @@ protected:
 
                 auto createOrGetPipeline = [&](std::optional<TiRHI::GraphicPipeline>& pipeline, std::string_view name,
                                                TiRHI::DescriptorSet& set, TiRHI::DescriptorSet& set2,
-                                               bool usePushConstantNodeIndex,
+                                               TiRHI::PushConstant pushConstant,
                                                const std::vector<std::wstring>& define = {}) -> TiRHI::GraphicPipeline&
                 {
                     if (pipeline.has_value())
@@ -522,12 +551,7 @@ protected:
                             Ti::Rendering::StaticMesh::getVertexInputAttributeDescription())
                         .setDepthTest(true)
                         .setDepthCompareOp(TiRHI::CompareOp::Less);
-
-                    if (usePushConstantNodeIndex)
-                    {
-                        pipeline->setPushConstant(
-                            TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex, .size = sizeof(uint32_t)});
-                    }
+                    pipeline->setPushConstant(pushConstant);
 
                     if (useDynamicRendering)
                         pipeline->setRenderTarget(&m_renderTargets);
@@ -555,14 +579,22 @@ protected:
                         if (std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& staticMeshResource =
                                 renderStaticMesh->getStaticMeshResource())
                         {
+                            const auto& meshNodesAssets = staticMesh->getSections();
+                            const auto& meshNodesNodes = staticMesh->getNodes();
+
                             switch (m_drawDriveMethod)
                             {
                             case DrawIndirect::DrawDriveMethod::Cpu:
                             {
-                                cmd.bindPipeline(
-                                    createOrGetPipeline(m_meshPipeline, "Mesh Pipeline",
-                                                        materials[0].lock()->getRenderMaterial()->getDescriptorSet(),
-                                                        staticMeshResource->meshSet, true));
+                                PushConstantCpuDrawDrivend pushConstant{};
+                                pushConstant.model = m_meshModel;
+                                pushConstant.nodeIndex = 0;
+                                cmd.bindPipeline(createOrGetPipeline(
+                                    m_meshPipeline, "Mesh Pipeline",
+                                    materials[0].lock()->getRenderMaterial()->getDescriptorSet(),
+                                    staticMeshResource->meshSet,
+                                    TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex,
+                                                        .size = sizeof(PushConstantCpuDrawDrivend)}));
                                 cmd.bindDescriptorSet(m_viewSet, 0);
                                 cmd.bindVertexBuffer(0, 0, staticMeshResource->vertexBuffer);
                                 cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
@@ -571,35 +603,46 @@ protected:
 
                                 const std::span meshSection = renderStaticMesh->getMeshSection();
 
-                                uint32_t nodeIndex = 0;
                                 for (const auto& node : renderStaticMesh->getMeshNodes())
                                 {
                                     const auto& section = meshSection[node.meshSectionIndex];
+                                    Ti::Core::Bound::AxisAlignedBoundingBox aabbW =
+                                        Ti::Core::Bound::AxisAlignedBoundingBox::transform(
+                                            meshNodesAssets[node.meshSectionIndex].aabb,
+                                            m_meshModel * meshNodesNodes[pushConstant.nodeIndex].modelMatrixL);
 
-                                    if (auto lockMaterial = materials[node.materialIndex].lock())
+                                    if (m_cloneCamera.frustumW.inside(aabbW.min, aabbW.max))
                                     {
-                                        if (auto renderMat = lockMaterial->getRenderMaterial())
+                                        if (auto lockMaterial = materials[node.materialIndex].lock())
                                         {
-                                            cmd.bindDescriptorSet(renderMat->getDescriptorSet(), 1);
+                                            if (auto renderMat = lockMaterial->getRenderMaterial())
+                                            {
+                                                cmd.bindDescriptorSet(renderMat->getDescriptorSet(), 1);
+                                            }
+                                            else
+                                            {
+                                                cmd.bindDescriptorSet(m_missingTextureSet, 1);
+                                            }
                                         }
-                                        else
-                                        {
-                                            cmd.bindDescriptorSet(m_missingTextureSet, 1);
-                                        }
+                                        cmd.pushConstant(&pushConstant, sizeof(pushConstant));
+                                        cmd.drawIndexed(section.indexCount, 1, section.firstIndex, section.vertexOffset,
+                                                        0);
                                     }
-                                    cmd.pushConstant(&nodeIndex, sizeof(nodeIndex));
-                                    nodeIndex++;
-                                    cmd.drawIndexed(section.indexCount, 1, section.firstIndex, section.vertexOffset, 0);
+
+                                    pushConstant.nodeIndex++;
                                 }
                             }
                             break;
                             case DrawIndirect::DrawDriveMethod::CpuIndirect:
                             {
-
                                 cmd.bindPipeline(createOrGetPipeline(
                                     m_meshPipelineIndirect, "Mesh Pipeline Indirect", m_bindlessMaterialSet,
-                                    staticMeshResource->meshSet, false,
+                                    staticMeshResource->meshSet,
+                                    TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex,
+                                                        .size = sizeof(PushConstantCpuIndirect)},
                                     std::vector{std::wstring(L"DRAW_INDIRECT_EXAMPLE_BINDLESS=1")}));
+
+                                static_assert(sizeof(m_meshModel) == sizeof(PushConstantCpuIndirect));
 
                                 cmd.bindDescriptorSet(m_viewSet, 0);
                                 cmd.bindDescriptorSet(m_bindlessMaterialSet, 1);
@@ -607,7 +650,7 @@ protected:
                                 cmd.bindVertexBuffer(0, 0, staticMeshResource->vertexBuffer);
                                 cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
                                                     renderStaticMesh->getIndexType());
-
+                                cmd.pushConstant(&m_meshModel, sizeof(m_meshModel));
                                 cmd.drawIndexedIndirect(staticMeshResource->indirectBuffer, 0ull,
                                                         renderStaticMesh->getMeshNodes().size());
                             }

@@ -33,9 +33,16 @@ namespace Ti::Common
         virtual void onRender() override;
 
     protected:
+        struct ViewBuffer
+        {
+            MathLib::Matrix4x4f view;
+            MathLib::Matrix4x4f projection;
+            MathLib::Matrix4x4f viewProjection;
+        } m_viewBuffer;
+
         Ti::Core::Camera m_camera;
 
-        TiRHI::Buffer m_rootConstantBuffer;
+        TiRHI::Buffer m_viewConstantBuffer;
 
         TiRHI::DescriptorSet m_viewSet;
 

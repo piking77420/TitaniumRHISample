@@ -58,13 +58,13 @@ namespace Ti::Core::Math
 
         inline bool isSphereOutside(const MathLib::Vector3f& center, float radius) const noexcept
         {
-            return signedDistance(center) < -radius - Math::Constant::TinyNumber<float>;
+            return signedDistance(center) < (-radius);
         }
 
         inline bool isSphereOutsideSqRadius(const MathLib::Vector3f& center, float radiusSq) const noexcept
         {
             const float distance = signedDistance(center);
-            const float adjustedDistance = -distance - Math::Constant::TinyNumber<float>;
+            const float adjustedDistance = -distance;
 
             return adjustedDistance > 0.0f && (adjustedDistance * adjustedDistance) > radiusSq;
         }

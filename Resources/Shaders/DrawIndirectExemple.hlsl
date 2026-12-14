@@ -1,13 +1,13 @@
 
 #include "mesh.hlsl"
+#include "ViewBuffer.hlsl"
 
-cbuffer TransformBuffer : register(b1)
+#if defined(DRAW_INDIRECT_EXAMPLE_BINDLESS) 
+
+struct PushConstants
 {
-    float4x4 wvp;
+    float4x4 model;
 };
-
-
-#if defined(DRAW_INDIRECT_EXAMPLE_BINDLESS)
 
 struct Material
 {
@@ -25,15 +25,16 @@ SamplerState colorSampler : register(s0, space1);
 
 struct PushConstants
 {
+    float4x4 model;
     uint meshNodeIndex;
 };
+
+#endif
 
 #if defined(DIRECT_X12)
 ConstantBuffer<PushConstants> pushConstants : register(PUSH_CONSTANT_REGISTER, PUSH_CONSTANT_SPACE);
 #else
 [[vk::push_constant]] PushConstants pushConstants;
-#endif
-
 #endif
 
 struct VSInput
@@ -67,7 +68,7 @@ VSOutput VSMain(VSInput input)
     const MeshNode node = MeshNodeBuffer[pushConstants.meshNodeIndex];
 #endif
 
-    output.position = mul(wvp, mul(node.modelMatrixL, float4(input.position, 1.0f)));
+    output.position = mul(viewProjection, mul(pushConstants.model, mul(node.modelMatrixL, float4(input.position, 1.0f))));
     output.uv = input.uv;
 
     return output;

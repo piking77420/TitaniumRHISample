@@ -38,6 +38,11 @@ namespace Ti::Assets
             return m_sections;
         }
 
+        std::span<const Assets::MeshNode> getNodes() const noexcept
+        {
+            return m_meshNodes;
+        }
+
         std::span<const Assets::AssetWeakRef<Assets::Material>> getMaterials() const
         {
             return m_materials;
@@ -48,6 +53,7 @@ namespace Ti::Assets
         std::vector<uint32_t> m_indices;
         std::vector<Assets::MeshSection> m_sections;
         std::vector<Assets::AssetWeakRef<Assets::Material>> m_materials;
+        std::vector<MeshNode> m_meshNodes;
         std::shared_ptr<Rendering::StaticMesh> m_staticMesh;
         bool m_cpuAccesible = false;
     };

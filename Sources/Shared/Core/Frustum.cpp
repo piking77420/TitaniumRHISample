@@ -41,26 +41,27 @@ namespace Ti::Core
 
         assert(
             [&]() -> bool
-            {
-                MathLib::Vector4f center = MathLib::Vector4f::zero();
-                for (const MathLib::Vector4f& corner : cornersWorld)
-                {
-                    center += corner;
-                }
+                         {
+                             MathLib::Vector4f center = MathLib::Vector4f::zero();
+                             for (const MathLib::Vector4f& corner : cornersWorld)
+                             {
+                                 center += corner;
+                             }
 
-                center /= static_cast<float>(cornersWorld.size());
+                             center /= static_cast<float>(cornersWorld.size());
 
-                const MathLib::Vector3f frustumCenter = center.xyz();
-                for (const auto& plane : m_planes)
-                {
-                    if (plane.signedDistance(frustumCenter) < 0.0f)
-                    {
-                        return false;
-                    }
-                }
+                             const MathLib::Vector3f frustumCenter = center.xyz();
+                             for (const auto& plane : m_planes)
+                             {
+                                 if (plane.signedDistance(frustumCenter) < 0.0f)
+                                 {
+                                     return false;
+                                 }
+                             }
 
-                return true;
-            }());
+                             return true;
+                         }() &&
+                         "Invalid frustum planes");
     }
 
     bool Frustum::inside(const MathLib::Vector3f& spherePos, float radiusSq) const

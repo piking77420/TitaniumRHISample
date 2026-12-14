@@ -7,18 +7,13 @@
 #include <Assets/Texture.hpp>
 #include <Assets/Sampler.hpp>
 
-struct FrameConstantBuffer
-{
-    MathLib::Matrix4x4f wvp;
-} frameConstantBuffer;
-
 namespace Ti::Common
 {
 
     CameraExemple::CameraExemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable)
         : Ti::Common::Exemple(std::move(name), std::move(featuresToEnable))
         , m_sceneViewTexture(getDevice())
-        , m_rootConstantBuffer(getDevice())
+        , m_viewConstantBuffer(getDevice())
         , m_viewSet(getDevice())
         , m_sceneViewDescriptorSet(getDevice())
         , m_drawTextureToScreenTriangle(getDevice())
@@ -37,10 +32,10 @@ namespace Ti::Common
             getRhiThread().pushRhiCommand(
                 [this](Rendering::RhiThread& thread)
                 {
-                    const bool success = m_rootConstantBuffer.setName("ConstantBuffer")
+                    const bool success = m_viewConstantBuffer.setName("ViewConstantBuffer")
                                              .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
                                              .setUsage(TiRHI::BufferUsage::Constant)
-                                             .setSize(getDevice().alignConstantBuffer(sizeof(frameConstantBuffer)))
+                                             .setSize(getDevice().alignConstantBuffer(sizeof(m_viewBuffer)))
                                              .build();
 
                     if (!success)
@@ -68,7 +63,7 @@ namespace Ti::Common
                             .build();
                     using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
                     m_viewSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1,
-                                                                          ConstantBufferValues{&m_rootConstantBuffer});
+                                                                          ConstantBufferValues{&m_viewConstantBuffer});
 
                     if (!success)
                     {
@@ -176,7 +171,15 @@ namespace Ti::Common
 
     void CameraExemple::onRender()
     {
-        //
+        if (std::byte* ptr = m_viewConstantBuffer.beginDynamicUpdate())
+        {
+            ViewBuffer* viewBuffer = reinterpret_cast<ViewBuffer*>(ptr);
+            viewBuffer->projection = m_camera.getProjection();
+            viewBuffer->view = m_camera.getView();
+            viewBuffer->viewProjection = m_camera.getViewProjection();
+
+            m_viewConstantBuffer.endDynamicUpdate();
+        }
     }
 
     void CameraExemple::setupDrawSceneViewPipeline()

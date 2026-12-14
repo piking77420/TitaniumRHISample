@@ -174,12 +174,12 @@ protected:
             MathLib::trs<float>(m_cubePosition, m_cubeRotation * MathLib::DegToRadf, m_cubeScaling);
         const MathLib::Matrix4x4f wvp = projection * m_camera.getView() * model;
 
-        if (std::byte* ptr = m_rootConstantBuffer.beginDynamicUpdate())
+        if (std::byte* ptr = m_viewConstantBuffer.beginDynamicUpdate())
         {
             MathLib::Matrix4x4f* m = reinterpret_cast<MathLib::Matrix4x4f*>(ptr);
             *m = wvp;
 
-            m_rootConstantBuffer.endDynamicUpdate();
+            m_viewConstantBuffer.endDynamicUpdate();
         }
     }
 
@@ -320,7 +320,7 @@ protected:
         m_cubeSet.write<TiRHI::DescriptorSet::SampledTexture>(
             0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
         using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
-        m_cubeSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1, ConstantBufferValues{&m_rootConstantBuffer});
+        m_cubeSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1, ConstantBufferValues{&m_viewConstantBuffer});
     }
 
     void setupBuffer()
