@@ -92,15 +92,6 @@ namespace Ti::Rendering
                     TI_LOG_ERROR(Rendering, "Failed to build mesh nodes buffer for static mesh '{}'", name);
                 }
 
-                if (!m_staticMeshResource->indirectBuffer.setName(name + " IndirectBuffer Cpu")
-                         .setSize(drawBufferIndirectCount * sizeof(TiRHI::DrawIndexedIndirectCommand))
-                         .setUpdateMode(TiRHI::BufferUpdateMode::Static)
-                         .setUsage(TiRHI::BufferUsage::CopyDestination | TiRHI::BufferUsage::Indirect)
-                         .build())
-                {
-                    TI_LOG_ERROR(Rendering, "Failed to build {}", m_staticMeshResource->indirectBuffer.getName());
-                }
-
                 using ReadOnlyBuffer = TiRHI::DescriptorSet::ReadOnlyBuffer;
                 auto& meshSet = m_staticMeshResource->meshSet;
                 if (!meshSet.setName(name + " set")
@@ -148,30 +139,6 @@ namespace Ti::Rendering
                 cmd.uploadBuffer(m_staticMeshResource->meshNodeStructuredBuffer, 0, meshNodesData);
                 cmd.transitionResource(m_staticMeshResource->meshNodeStructuredBuffer,
                                        TiRHI::ResourceState::ShaderResource);
-
-                // Draw indirect
-                {
-                    std::vector<TiRHI::DrawIndexedIndirectCommand> drawIndirects;
-                    drawIndirects.reserve(meshNodes.size());
-
-                    for (const auto& node : meshNodes)
-                    {
-                        const MeshSection& meshSection = meshSections[node.meshSectionIndex];
-                        TiRHI::DrawIndexedIndirectCommand& drawIndirect = drawIndirects.emplace_back();
-                        drawIndirect = TiRHI::DrawIndexedIndirectCommand{
-                            .indexCount = meshSection.indexCount,
-                            .instanceCount = 1,
-                            .firstIndex = meshSection.firstIndex,
-                            .vertexOffset = static_cast<int32_t>(meshSection.vertexOffset),
-                            .firstInstance = 0,
-                        };
-                    }
-
-                    cmd.transitionResource(m_staticMeshResource->indirectBuffer, TiRHI::ResourceState::CopyDestination);
-                    cmd.uploadBuffer(m_staticMeshResource->indirectBuffer, 0, std::as_bytes(std::span(drawIndirects)));
-                    cmd.transitionResource(m_staticMeshResource->indirectBuffer,
-                                           TiRHI::ResourceState::IndirectArgument);
-                }
             });
     }
 

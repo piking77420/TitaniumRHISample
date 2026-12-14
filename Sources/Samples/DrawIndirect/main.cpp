@@ -104,17 +104,22 @@ public:
         , m_drawCloneFrustum(getDevice())
         , m_indirectMaterialBuffer(getDevice())
         , m_bindlessMaterialSet(getDevice())
+        , m_meshIndirectDrawBuffer(getDevice())
     {
+
+        std::scoped_lock _(getRhiThread().lock());
+        {
+            pushRhiCommand(
+                [this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread)
+                {
+                    setupSceneRenderPass();
+                    setupDrawCloneFrustum();
+                    setupMeshBoundsBuffers();
+                });
+        }
+
         const fs::path meshPath = fs::path(TITANIUM_RESOURCE_DIR) / "Model/Sponza/glTF/Sponza.gltf";
         m_meshToLoad = loadAsyncStaticMesh(meshPath);
-        std::scoped_lock _(getRhiThread().lock());
-        pushRhiCommand(
-            [this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread)
-            {
-                setupSceneRenderPass();
-                setupDrawCloneFrustum();
-                setupMeshBoundsBuffers();
-            });
     }
 
 protected:
@@ -161,6 +166,8 @@ protected:
 
     TiRHI::Buffer m_indirectMaterialBuffer;
 
+    TiRHI::Buffer m_meshIndirectDrawBuffer;
+
     TiRHI::DescriptorSet m_bindlessMaterialSet;
 
     struct CloneCamera
@@ -192,10 +199,56 @@ protected:
             {
                 m_staticMesh = staticMesh;
                 std::scoped_lock _(getRhiThread().lock());
-                pushRhiCommand([this, staticMesh](Ti::Rendering::RhiThread&) { setupIndirectMaterials(*staticMesh); });
+                pushRhiCommand(
+                    [this, staticMesh](Ti::Rendering::RhiThread&)
+                    {
+                        setupIndrectDrawBuffer(*staticMesh);
+                        setupIndirectMaterials(*staticMesh);
+                    });
             }
             m_meshToLoad.reset();
         }
+    }
+
+    void setupIndrectDrawBuffer(const Ti::Assets::StaticMesh& staticMesh)
+    {
+        const size_t nodeCount = staticMesh.getNodes().size();
+
+        if (!m_meshIndirectDrawBuffer.setName(" IndirectBuffer Scene")
+                 .setSize(nodeCount * sizeof(TiRHI::DrawIndexedIndirectCommand))
+                 .setUpdateMode(TiRHI::BufferUpdateMode::Static)
+                 .setUsage(TiRHI::BufferUsage::CopyDestination | TiRHI::BufferUsage::Indirect)
+                 .build())
+        {
+            TI_LOG_ERROR(Rendering, "Failed to build {}", m_meshIndirectDrawBuffer.getName());
+        }
+
+        pushRhiOnRecordCommand(
+            [this, &staticMesh /*unsafe but its ok*/](TiRHI::Device&, TiRHI::CommandList& cmd)
+            {
+                const std::span nodes = staticMesh.getNodes();
+                const std::span section = staticMesh.getSections();
+
+                std::vector<TiRHI::DrawIndexedIndirectCommand> drawIndirects;
+                drawIndirects.reserve(nodes.size());
+
+                for (const auto& node : nodes)
+                {
+                    const Ti::Assets::MeshSection& meshSection = section[node.meshSectionIndex];
+                    TiRHI::DrawIndexedIndirectCommand& drawIndirect = drawIndirects.emplace_back();
+                    drawIndirect = TiRHI::DrawIndexedIndirectCommand{
+                        .indexCount = meshSection.indexCount,
+                        .instanceCount = 1,
+                        .firstIndex = meshSection.firstIndex,
+                        .vertexOffset = static_cast<int32_t>(meshSection.vertexOffset),
+                        .firstInstance = 0,
+                    };
+                }
+
+                cmd.transitionResource(m_meshIndirectDrawBuffer, TiRHI::ResourceState::CopyDestination);
+                cmd.uploadBuffer(m_meshIndirectDrawBuffer, 0, std::as_bytes(std::span(drawIndirects)));
+                cmd.transitionResource(m_meshIndirectDrawBuffer, TiRHI::ResourceState::IndirectArgument);
+            });
     }
 
     void setupIndirectMaterials(const Ti::Assets::StaticMesh& staticMesh)
@@ -581,6 +634,7 @@ protected:
                         {
                             const auto& meshNodesAssets = staticMesh->getSections();
                             const auto& meshNodesNodes = staticMesh->getNodes();
+                            const std::span meshSection = renderStaticMesh->getMeshSection();
 
                             switch (m_drawDriveMethod)
                             {
@@ -600,8 +654,6 @@ protected:
                                 cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
                                                     renderStaticMesh->getIndexType());
                                 cmd.bindDescriptorSet(staticMeshResource->meshSet, 2);
-
-                                const std::span meshSection = renderStaticMesh->getMeshSection();
 
                                 for (const auto& node : renderStaticMesh->getMeshNodes())
                                 {
@@ -635,6 +687,21 @@ protected:
                             break;
                             case DrawIndirect::DrawDriveMethod::CpuIndirect:
                             {
+                                uint32_t nodeIndex = 0;
+
+                                for (const auto& node : renderStaticMesh->getMeshNodes())
+                                {
+                                    const auto& section = meshSection[node.meshSectionIndex];
+                                    Ti::Core::Bound::AxisAlignedBoundingBox aabbW =
+                                        Ti::Core::Bound::AxisAlignedBoundingBox::transform(
+                                            meshNodesAssets[node.meshSectionIndex].aabb,
+                                            m_meshModel * meshNodesNodes[nodeIndex++].modelMatrixL);
+
+                                    if (m_cloneCamera.frustumW.inside(aabbW.min, aabbW.max))
+                                    {
+                                    }
+                                }
+
                                 cmd.bindPipeline(createOrGetPipeline(
                                     m_meshPipelineIndirect, "Mesh Pipeline Indirect", m_bindlessMaterialSet,
                                     staticMeshResource->meshSet,
@@ -651,7 +718,7 @@ protected:
                                 cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
                                                     renderStaticMesh->getIndexType());
                                 cmd.pushConstant(&m_meshModel, sizeof(m_meshModel));
-                                cmd.drawIndexedIndirect(staticMeshResource->indirectBuffer, 0ull,
+                                cmd.drawIndexedIndirect(m_meshIndirectDrawBuffer, 0ull,
                                                         renderStaticMesh->getMeshNodes().size());
                             }
                             break;
