@@ -6,42 +6,28 @@
 #include <vector>
 #include <span>
 #include <Core/StrongId.hpp>
+#include <Rendering/BufferPageAllocator.hpp>
 #include <Titanium/TitaniumHeader.hpp>
 
 namespace Ti::Rendering
 {
     class RhiThread;
 
-    struct GeometryIdTag;
-    using GeometryId = Core::StrongId<uint64_t, GeometryIdTag>;
-
-    struct Range
-    {
-        uint64_t byteOffset;
-        uint64_t byteSize;
-    };
-
     struct GeometryPage
     {
-        GeometryId geometryId;
-        Range vertexRange;
-        Range indexRange;
-        // Range meshletRange
-    };
-
-    struct GeometryPageSlot
-    {
-        GeometryPage page;
-        uint32_t generation = 0;
-        bool allocated = false;
+        BufferPage vertexPage;
+        BufferPage indexPage;
     };
 
     /*
      * Allocator of geometry
      *
      *
-     * TODO handle buffer dynamic resize for descriptor set or let the user do it
+     * TODO handle buffer dynamic resize for descriptor set or let the user do it(since for meshlet vertex buffer need
+     * to be access from descritpor set)
      * TODO make google test
+     * TODO FOR NOW IT DONT HANDLE RELEASE SINC YOU NEED TO WAIT THAT THE GPU FINISH TO USE AN ALLOCATED PAGE
+     * so in a future update the GeometryManager will be aware of completion value of an device (will be expose)
      */
     class GeometryManager
     {
@@ -54,47 +40,34 @@ namespace Ti::Rendering
         };
 
         GeometryManager() = default;
-        GeometryManager(RhiThread& RhiThread, const GeometryManagerCreateInfo& geometryManagerCreateInfo);
+        GeometryManager(RhiThread& RhiThread);
         ~GeometryManager() = default;
 
-        GeometryId allocPage(std::span<const std::byte> verticies, std::span<const std::byte> indicies);
+        std::optional<GeometryPage> allocPage(std::span<const std::byte> verticies,
+                                              std::span<const std::byte> indicies);
 
-        GeometryId isValid() const noexcept;
+        void freePages(RhiThread& rhiThread, const GeometryPage& geometryPage) noexcept;
 
         TiRHI::Buffer& getVertexBuffer()
         {
-            return m_vertexBuffer;
+            return m_vertexBufferAllocator.getRhiBuffer();
         }
 
         TiRHI::Buffer& getIndexBuffer()
         {
-            return m_indexBuffer;
+            return m_indexBufferAllocator.getRhiBuffer();
         }
 
     private:
         RhiThread& m_rhiThread;
 
-        GeometryManagerCreateInfo m_geometryManagerCreateInfo;
+        Rendering::BufferPageAllocator m_vertexBufferAllocator;
 
-        TiRHI::Buffer m_vertexBuffer;
+        Rendering::BufferPageAllocator m_indexBufferAllocator;
 
-        TiRHI::Buffer m_indexBuffer;
+        static constexpr uint64_t MaxVertexAllocSize = uint64_t{1} << 20;
 
-        std::vector<GeometryPageSlot> m_pages;
-
-        std::vector<uint32_t> m_freePages;
-
-        std::vector<Range> m_freeVertexRanges;
-
-        std::vector<Range> m_freeIndexRanges;
-
-        uint64_t m_allocatedVertexBytes = 0;
-
-        uint64_t m_allocatedIndexBytes = 0;
-
-        static constexpr uint64_t MaxVertexCount = uint64_t{1} << 20;
-
-        static constexpr uint64_t MaxIndexCount = uint64_t{1} << 20;
+        static constexpr uint64_t MaxIndexAllocSize = uint64_t{1} << 20;
     };
 
 } // Ti::Rendering

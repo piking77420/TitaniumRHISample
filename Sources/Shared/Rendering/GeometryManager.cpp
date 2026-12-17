@@ -4,49 +4,69 @@
 
 namespace Ti::Rendering
 {
-    GeometryManager::GeometryManager(RhiThread& RhiThread, const GeometryManagerCreateInfo& geometryManagerCreateInfo)
-        : m_rhiThread(m_rhiThread)
-        , m_geometryManagerCreateInfo(geometryManagerCreateInfo)
-        , m_vertexBuffer(m_rhiThread.getDevice())
-        , m_indexBuffer(m_rhiThread.getDevice())
+    GeometryManager::GeometryManager(RhiThread& rhiThread)
+        : m_rhiThread(rhiThread)
+        , m_vertexBufferAllocator(m_rhiThread)
+        , m_indexBufferAllocator(m_rhiThread)
     {
-        if (m_geometryManagerCreateInfo.vertexStride == 0 || m_geometryManagerCreateInfo.indexStride == 0)
-        {
-            TI_LOG_FATAL(Rendering, "Invalid GeometryManager elements stride");
-        }
 
         {
-            std::scoped_lock _(RhiThread.lock());
+            std::scoped_lock _(rhiThread.lock());
 
-            if (!m_vertexBuffer.setName("GeometryManager VertexBuffer")
-                     .setSize(m_geometryManagerCreateInfo.vertexStride * MaxVertexCount)
-                     .setUsage(TiRHI::BufferUsage::Vertex | TiRHI::BufferUsage::Raw) // for read compute / mesh
-                     .build())
-            {
-                TI_LOG_ERROR(Rendering, "Failed to build {}", m_vertexBuffer.getName());
-            }
+            rhiThread.pushRhiCommand(
+                [this](RhiThread& rhiThread)
+                {
+                    if (!m_vertexBufferAllocator.getRhiBuffer()
+                             .setName("GeometryManager VertexBuffer")
+                             .setSize(MaxVertexAllocSize)
+                             .setUsage(TiRHI::BufferUsage::Vertex | TiRHI::BufferUsage::Raw) // for read compute / mesh
+                             .build())
+                    {
+                        TI_LOG_ERROR(Rendering, "Failed to build {}", m_vertexBufferAllocator.getRhiBuffer().getName());
+                    }
 
-            if (!m_indexBuffer.setName("GeometryManager VertexBuffer")
-                     .setSize(m_geometryManagerCreateInfo.indexStride * MaxIndexCount)
-                     .setUsage(TiRHI::BufferUsage::Index | TiRHI::BufferUsage::Raw) // for read compute / mesh
-                     .build())
-            {
-                TI_LOG_ERROR(Rendering, "Failed to build {}", m_vertexBuffer.getName());
-            }
+                    if (!m_indexBufferAllocator.getRhiBuffer()
+                             .setName("GeometryManager IndexBuffer")
+                             .setSize(MaxIndexAllocSize)
+                             .setUsage(TiRHI::BufferUsage::Index | TiRHI::BufferUsage::Raw) // for read compute / mesh
+                             .build())
+                    {
+                        TI_LOG_ERROR(Rendering, "Failed to build {}", m_indexBufferAllocator.getRhiBuffer().getName());
+                    }
+                });
         }
     }
 
-    GeometryId GeometryManager::allocPage(std::span<const std::byte> verticies, std::span<const std::byte> indicies)
+    std::optional<GeometryPage> GeometryManager::allocPage(std::span<const std::byte> verticies,
+                                                           std::span<const std::byte> indicies)
     {
-        if ((m_allocatedVertexBytes + verticies.size()) > (MaxVertexCount * m_geometryManagerCreateInfo.vertexStride))
+        if (verticies.empty() || indicies.empty())
+            return std::nullopt;
+
+        // may introduces can alloc function instead of alloc and free ?
+        const std::optional pageVertex =
+            m_vertexBufferAllocator.allocPage(static_cast<uint64_t>(verticies.size_bytes()));
+        const std::optional pageIndex = m_indexBufferAllocator.allocPage(static_cast<uint64_t>(indicies.size_bytes()));
+
+        if (!pageVertex || !pageIndex)
         {
-            // Error
+            if (pageVertex)
+                m_vertexBufferAllocator.freePage(0, *pageVertex);
+
+            if (pageIndex)
+                m_indexBufferAllocator.freePage(0, *pageVertex);
+
+            return std::nullopt;
         }
 
-        if ((m_allocatedIndexBytes + indicies.size()) > (MaxIndexCount * m_geometryManagerCreateInfo.indexStride))
-        {
-            // Error
-        }
+        return GeometryPage{.vertexPage = *pageVertex, .indexPage = *pageIndex};
     }
 
+    void GeometryManager::freePages(RhiThread& rhiThread, const GeometryPage& geometryPage) noexcept
+    {
+        const uint64_t recorded = rhiThread.getDevice().getRecordedFrameValue();
+
+        m_vertexBufferAllocator.freePage(recorded, geometryPage.vertexPage);
+        m_indexBufferAllocator.freePage(recorded, geometryPage.indexPage);
+    }
 }

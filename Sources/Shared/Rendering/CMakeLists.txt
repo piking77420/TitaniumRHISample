@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.26)
 
 set(SOURCES
+    BufferPageAllocator.cpp
+    BufferPageAllocator.hpp
     GeometryManager.cpp
     GeometryManager.hpp
     GpuResource.cpp
