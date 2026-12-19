@@ -629,10 +629,9 @@ protected:
                                                     // order to keep alve the ptr
                     if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
                     {
-                        std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& staticMeshResource =
-                            renderStaticMesh->getStaticMeshResource();
+
                         const Ti::Rendering::GeometryPage geoPage = renderStaticMesh->getGeometryPage();
-                        if (staticMeshResource && geoPage.isValid())
+                        if (geoPage.isValid())
                         {
                             const auto& meshNodesAssets = staticMesh->getSections();
                             const auto& meshNodesNodes = staticMesh->getNodes();
@@ -644,11 +643,13 @@ protected:
                             {
                                 PushConstantCpuDrawDrivend pushConstant{};
                                 pushConstant.model = m_meshModel;
-                                pushConstant.nodeIndex = 0;
+                                pushConstant.nodeIndex = static_cast<uint32_t>(
+                                    geoPage.meshNodesPage.offset / sizeof(Ti::Rendering::MeshNode));
+                                uint32_t localNodeIndex = 0;
                                 cmd.bindPipeline(createOrGetPipeline(
                                     m_meshPipeline, "Mesh Pipeline",
                                     materials[0].lock()->getRenderMaterial()->getDescriptorSet(),
-                                    staticMeshResource->meshSet,
+                                    getGeometryManager().getMeshSet(),
                                     TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex,
                                                         .size = sizeof(PushConstantCpuDrawDrivend)}));
                                 cmd.bindDescriptorSet(m_viewSet, 0);
@@ -656,7 +657,7 @@ protected:
                                                      getGeometryManager().getVertexBuffer());
                                 cmd.bindIndexBuffer(getGeometryManager().getIndexBuffer(), geoPage.indexPage.offset,
                                                     renderStaticMesh->getIndexType());
-                                cmd.bindDescriptorSet(staticMeshResource->meshSet, 2);
+                                cmd.bindDescriptorSet(getGeometryManager().getMeshSet(), 2);
 
                                 for (const auto& node : renderStaticMesh->getMeshNodes())
                                 {
@@ -664,7 +665,7 @@ protected:
                                     Ti::Core::Bound::AxisAlignedBoundingBox aabbW =
                                         Ti::Core::Bound::AxisAlignedBoundingBox::transform(
                                             meshNodesAssets[node.meshSectionIndex].aabb,
-                                            m_meshModel * meshNodesNodes[pushConstant.nodeIndex].modelMatrixL);
+                                            m_meshModel * meshNodesNodes[localNodeIndex].modelMatrixL);
 
                                     if (m_cloneCamera.frustumW.inside(aabbW.min, aabbW.max))
                                     {
@@ -685,11 +686,13 @@ protected:
                                     }
 
                                     pushConstant.nodeIndex++;
+                                    localNodeIndex++;
                                 }
                             }
                             break;
                             case DrawIndirect::DrawDriveMethod::CpuIndirect:
                             {
+                                /*
                                 uint32_t nodeIndex = 0;
 
                                 for (const auto& node : renderStaticMesh->getMeshNodes())
@@ -723,7 +726,7 @@ protected:
                                                     renderStaticMesh->getIndexType());
                                 cmd.pushConstant(&m_meshModel, sizeof(m_meshModel));
                                 cmd.drawIndexedIndirect(m_meshIndirectDrawBuffer, 0ull,
-                                                        renderStaticMesh->getMeshNodes().size());
+                                                        renderStaticMesh->getMeshNodes().size());*/
                             }
                             break;
                             case DrawIndirect::DrawDriveMethod::GpuIndirect:
@@ -734,7 +737,7 @@ protected:
 
                             if (m_showMeshBounds && !renderStaticMesh->getMeshNodes().empty())
                             {
-                                drawMeshBounds(cmd, staticMeshResource->meshSet,
+                                drawMeshBounds(cmd, getGeometryManager().getMeshSet(),
                                                static_cast<uint32_t>(renderStaticMesh->getMeshNodes().size()));
                             }
                         }

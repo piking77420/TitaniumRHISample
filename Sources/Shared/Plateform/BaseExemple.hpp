@@ -126,9 +126,10 @@ namespace Ti::Plateform
         // important to use module in the future render(multithread) and the exemples
         Ti::Rendering::RhiThread m_rhiThread;
 
-        Assets::AssetManager m_assetManager;
-
         Ti::Rendering::GeometryManager m_geometryManager;
+
+        // Destroy meshes before the geometry allocator they return pages to.
+        Assets::AssetManager m_assetManager;
 
         Ti::ThirdParty::ImguiIntegration m_imguiIntegration;
     };

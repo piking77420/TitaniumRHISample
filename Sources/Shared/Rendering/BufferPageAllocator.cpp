@@ -3,21 +3,16 @@
 
 namespace Ti::Rendering
 {
-    BufferPageAllocator::BufferPageAllocator(RhiThread& thread)
+    BufferPageAllocator::BufferPageAllocator(RhiThread& thread, uint64_t capacityBytes)
         : m_buffer(thread.getDevice())
     {
-        m_freePages.emplace_back(BufferPage{.offset = 0, .size = m_maxAllocatedSizeBytes});
+        m_buffer.setSize(capacityBytes);
+        m_freePages.emplace_back(BufferPage{.offset = 0, .size = capacityBytes});
     }
 
     TiRHI::Buffer& BufferPageAllocator::getRhiBuffer()
     {
         return m_buffer;
-    }
-
-    BufferPageAllocator& BufferPageAllocator::setMaxAllocatedSizeBytes(uint64_t maxAllocatedSizeBytes)
-    {
-        m_maxAllocatedSizeBytes = maxAllocatedSizeBytes;
-        return *this;
     }
 
     std::optional<BufferPage> BufferPageAllocator::allocPage(uint64_t sizeInBytes)
@@ -78,15 +73,7 @@ namespace Ti::Rendering
 
     bool BufferPageAllocator::build()
     {
-        const bool succes = m_maxAllocatedSizeBytes != 0 && m_buffer.build();
-        m_buffer.setSize(m_maxAllocatedSizeBytes); // TODO may avoid using an var
-
-        if (succes)
-        {
-            m_freePages.emplace_back(BufferPage{.offset = 0ull, .size = m_maxAllocatedSizeBytes});
-        }
-
-        return succes;
+        return m_buffer.getSize() != 0 && m_buffer.build();
     }
 
     void BufferPageAllocator::freePageInternal(BufferPage bufferPage)

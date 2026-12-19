@@ -17,10 +17,12 @@ namespace Ti::Rendering
     {
         BufferPage vertexPage{};
         BufferPage indexPage{};
+        BufferPage meshSectionPage{};
+        BufferPage meshNodesPage{};
 
         bool isValid() const noexcept
         {
-            return vertexPage.isValid() && indexPage.isValid();
+            return vertexPage.isValid() && indexPage.isValid() && meshSectionPage.isValid() && meshNodesPage.isValid();
         }
 
         bool isInvalidValid() const noexcept
@@ -51,8 +53,9 @@ namespace Ti::Rendering
         GeometryManager(RhiThread& RhiThread);
         ~GeometryManager() = default;
 
-        std::optional<GeometryPage> allocPage(std::span<const std::byte> verticies,
-                                              std::span<const std::byte> indicies);
+        std::optional<GeometryPage> allocPage(std::span<const std::byte> verticies, std::span<const std::byte> indicies,
+                                              std::span<const std::byte> meshSection,
+                                              std::span<const std::byte> meshNodes);
 
         void freePages(RhiThread& rhiThread, const GeometryPage& geometryPage) noexcept;
 
@@ -68,16 +71,47 @@ namespace Ti::Rendering
             return m_indexBufferAllocator.getRhiBuffer();
         }
 
-    private:
-        RhiThread& m_rhiThread;
+        TiRHI::Buffer& getMeshSectionBuffer()
+        {
+            return m_meshSectionAllocator.getRhiBuffer();
+        }
 
+        TiRHI::Buffer& getMeshNodeBuffer()
+        {
+            return m_meshNodeAllocator.getRhiBuffer();
+        }
+
+        TiRHI::Buffer& getIndirectBufferBuffer()
+        {
+            return m_indirectBufferAllocator.getRhiBuffer();
+        }
+
+        TiRHI::DescriptorSet& getMeshSet()
+        {
+            return m_meshSet;
+        }
+
+    private:
         Rendering::BufferPageAllocator m_vertexBufferAllocator;
 
         Rendering::BufferPageAllocator m_indexBufferAllocator;
 
+        Rendering::BufferPageAllocator m_meshSectionAllocator;
+
+        Rendering::BufferPageAllocator m_meshNodeAllocator;
+
+        Rendering::BufferPageAllocator m_indirectBufferAllocator;
+
+        // Combine m_meshSectionAllocator and m_meshNodeAllocator
+        TiRHI::DescriptorSet m_meshSet;
+
         static constexpr uint64_t MaxVertexAllocSize = uint64_t{1} << 30; // 1 Gio;
 
         static constexpr uint64_t MaxIndexAllocSize = uint64_t{1} << 29; // 512 Mio;
+
+        static constexpr uint64_t MaxMeshSectionAllocSize = uint64_t{1} << 23; // 8 MiB
+        static constexpr uint64_t MaxMeshNodeAllocSize = uint64_t{1} << 24;    // 16 MiB
+        static constexpr uint64_t MaxIndirectAllocSize = uint64_t{1} << 23;    // 8 MiB
     };
 
 } // Ti::Rendering

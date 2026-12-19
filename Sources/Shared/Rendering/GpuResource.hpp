@@ -10,7 +10,7 @@ namespace Ti::Rendering
     public:
         GpuResource() = delete;
         GpuResource(RhiThread& rhiThread)
-            : m_rhiThread(m_rhiThread)
+            : m_rhiThread(rhiThread)
         {
         }
         virtual ~GpuResource();

@@ -31,22 +31,6 @@ namespace Ti::Rendering
             MathLib::Vector2f uv;
         };
 
-        struct StaticMeshResource // ~Rhi handles
-        {
-            TiRHI::Buffer meshSectionStructuredBuffer;
-            TiRHI::Buffer meshNodeStructuredBuffer;
-            TiRHI::Buffer indirectBuffer;
-            TiRHI::DescriptorSet meshSet;
-
-            explicit StaticMeshResource(TiRHI::Device& device, uint32_t newIndexCount, TiRHI::IndexType newType)
-                : meshSectionStructuredBuffer(device)
-                , meshNodeStructuredBuffer(device)
-                , indirectBuffer(device)
-                , meshSet(device)
-            {
-            }
-        };
-
         StaticMesh() = delete;
         explicit StaticMesh(RhiThread& rhiThread, GeometryManager& geometryManager, std::string_view staticMeshName,
                             std::vector<Vertex> verticies, std::vector<uint32_t> indicies,
@@ -80,11 +64,6 @@ namespace Ti::Rendering
             }};
         }
 
-        std::optional<StaticMeshResource>& getStaticMeshResource()
-        {
-            return m_staticMeshResource; // maybe mutable
-        }
-
         std::span<const MeshNode> getMeshNodes() const
         {
             return m_meshNodes;
@@ -103,7 +82,6 @@ namespace Ti::Rendering
     private:
         GeometryManager& m_geometryManager;
         GeometryPage m_geometryPages{};
-        std::optional<StaticMeshResource> m_staticMeshResource;
         // Can be used my the host to record commands
         std::vector<MeshSection> m_meshSection;
         std::vector<MeshNode> m_meshNodes;

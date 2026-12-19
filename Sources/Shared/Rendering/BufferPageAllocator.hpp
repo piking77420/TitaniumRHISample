@@ -24,7 +24,7 @@ namespace Ti::Rendering
             return !isValid();
         }
 
-        operator bool() const noexcept
+        explicit operator bool() const noexcept
         {
             return isValid();
         }
@@ -35,11 +35,9 @@ namespace Ti::Rendering
     public:
         BufferPageAllocator() = delete;
         ~BufferPageAllocator() = default;
-        BufferPageAllocator(RhiThread& thread);
+        BufferPageAllocator(RhiThread& thread, uint64_t capacityBytes = uint64_t{1} << 29);
 
         TiRHI::Buffer& getRhiBuffer();
-
-        BufferPageAllocator& setMaxAllocatedSizeBytes(uint64_t maxAllocatedSizeBytes);
 
         std::optional<BufferPage> allocPage(uint64_t sizeInBytes);
 
@@ -51,8 +49,6 @@ namespace Ti::Rendering
 
     private:
         TiRHI::Buffer m_buffer;
-
-        uint64_t m_maxAllocatedSizeBytes = uint64_t{1} << 29; // 512 Mio
 
         std::vector<BufferPage> m_freePages;
 
