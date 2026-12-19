@@ -319,8 +319,8 @@ protected:
         using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
         m_cubeSet.write<TiRHI::DescriptorSet::SampledTexture>(
             0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
-        using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
-        m_cubeSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1, ConstantBufferValues{&m_viewConstantBuffer});
+        using ConstantBuffer = TiRHI::DescriptorSet::ConstantBuffer;
+        m_cubeSet.write<ConstantBuffer>(1, ConstantBuffer::ValueType{{&m_viewConstantBuffer, {}}});
     }
 
     void setupBuffer()

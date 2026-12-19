@@ -61,9 +61,8 @@ namespace Ti::Common
                         m_viewSet.declare<TiRHI::DescriptorSet::ConstantBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
                             .setName("View Set")
                             .build();
-                    using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
-                    m_viewSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1,
-                                                                          ConstantBufferValues{&m_viewConstantBuffer});
+                    using ConstantBuffer = TiRHI::DescriptorSet::ConstantBuffer;
+                    m_viewSet.write<ConstantBuffer>(1, ConstantBuffer::ValueType{{&m_viewConstantBuffer, {}}});
 
                     if (!success)
                     {

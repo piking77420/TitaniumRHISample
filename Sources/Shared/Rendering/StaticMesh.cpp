@@ -25,6 +25,7 @@ namespace Ti::Rendering
         , m_geometryManager(geometryManager)
         , m_meshSection(std::move(meshSection))
         , m_meshNodes(std::move(meshNode))
+        , m_meshSet(rhiThread.getDevice())
     {
         if (verticies.empty() || indicies.empty() || indicies.size() > std::numeric_limits<uint32_t>::max())
         {
@@ -50,6 +51,8 @@ namespace Ti::Rendering
             }
         }
 
+        // Serialize page allocation with other async mesh loads and frame collection.
+        std::scoped_lock _(rhiThread.lock());
         const std::optional page =
             geometryManager.allocPage(std::as_bytes(std::span(verticies)), std::as_bytes(std::span(indicies)),
                                       std::as_bytes(std::span(m_meshSection)), std::as_bytes(std::span(m_meshNodes)));
@@ -63,7 +66,32 @@ namespace Ti::Rendering
         m_indexCount = static_cast<uint32_t>(indicies.size());
         m_indexType = TiRHI::IndexType::UInt32;
 
-        std::scoped_lock _(rhiThread.lock());
+        rhiThread.pushRhiCommand(
+            [this, stringName = std::string(staticMeshName)](RhiThread& thread)
+            {
+                using ReadOnlyBuffer = TiRHI::DescriptorSet::ReadOnlyBuffer;
+
+                if (!m_meshSet.setName(std::format("{} MeshSet", stringName))
+                         .setType(TiRHI::DescriptorSetType::Traditional)
+                         .declare<ReadOnlyBuffer>(TiRHI::ShaderStageFlags::Vertex, 0)
+                         .declare<ReadOnlyBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
+                         .build())
+                {
+                    TI_LOG_ERROR(Rendering, "Failed to build {}", m_meshSet.getName());
+                }
+                else
+                {
+                    const TiRHI::BufferRange rangeSection{.offset = m_geometryPages.meshSectionPage.offset,
+                                                          .range = m_geometryPages.meshSectionPage.size};
+                    const TiRHI::BufferRange rangeNode{.offset = m_geometryPages.meshNodesPage.offset,
+                                                       .range = m_geometryPages.meshNodesPage.size};
+                    m_meshSet
+                        .write<ReadOnlyBuffer>(
+                            0, ReadOnlyBuffer::ValueType{{&m_geometryManager.getMeshSectionBuffer(), rangeSection}})
+                        .write<ReadOnlyBuffer>(
+                            1, ReadOnlyBuffer::ValueType{{&m_geometryManager.getMeshNodeBuffer(), rangeNode}});
+                }
+            });
 
         rhiThread.pushOnRecordCommand(
             [this, vertices = std::move(verticies), indices = std::move(indicies), meshSections = m_meshSection,
@@ -72,11 +100,7 @@ namespace Ti::Rendering
                 // TODO HAD PROFILER SCOPE
                 const std::span vertexData = std::as_bytes(std::span(vertices));
                 const std::span indexData = std::as_bytes(std::span(indices));
-                // Only the GPU copy indexes the shared section buffer.
-                const auto firstSection = static_cast<uint32_t>(m_geometryPages.meshSectionPage.offset / sizeof(MeshSection));
-                for (auto& node : meshNodes)
-                    node.meshSectionIndex += firstSection;
-
+                // Both descriptor ranges start at this mesh's pages, so indices stay local.
                 const std::span meshSectionData = std::as_bytes(std::span(meshSections));
                 const std::span meshNodesData = std::as_bytes(std::span(meshNodes));
 

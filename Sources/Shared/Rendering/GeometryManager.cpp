@@ -10,7 +10,6 @@ namespace Ti::Rendering
         , m_meshSectionAllocator(rhiThread, MaxMeshSectionAllocSize)
         , m_meshNodeAllocator(rhiThread, MaxMeshNodeAllocSize)
         , m_indirectBufferAllocator(rhiThread, MaxIndirectAllocSize)
-        , m_meshSet(rhiThread.getDevice())
     {
         std::scoped_lock _(rhiThread.lock());
         rhiThread.pushRhiCommand(
@@ -33,22 +32,6 @@ namespace Ti::Rendering
                 buildBuffer(m_meshSectionAllocator, "GeometryManager MeshSections", Usage::Structured);
                 buildBuffer(m_meshNodeAllocator, "GeometryManager MeshNodes", Usage::Structured);
                 buildBuffer(m_indirectBufferAllocator, "GeometryManager IndirectBuffer", Usage::Indirect);
-
-                using ReadOnlyBuffer = TiRHI::DescriptorSet::ReadOnlyBuffer;
-
-                if (!m_meshSet.setName("GeometryManager MeshSet")
-                         .setType(TiRHI::DescriptorSetType::Traditional)
-                         .declare<ReadOnlyBuffer>(TiRHI::ShaderStageFlags::Vertex, 0)
-                         .declare<ReadOnlyBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
-                         .build())
-                {
-                    TI_LOG_ERROR(Rendering, "Failed to build {}", m_meshSet.getName());
-                }
-                else
-                {
-                    m_meshSet.write<ReadOnlyBuffer>(0, {&m_meshSectionAllocator.getRhiBuffer()})
-                        .write<ReadOnlyBuffer>(1, {&m_meshNodeAllocator.getRhiBuffer()});
-                }
             });
     }
 

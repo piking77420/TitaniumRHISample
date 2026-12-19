@@ -79,6 +79,11 @@ namespace Ti::Rendering
             return m_geometryPages;
         }
 
+        TiRHI::DescriptorSet& getSet()
+        {
+            return m_meshSet;
+        }
+
     private:
         GeometryManager& m_geometryManager;
         GeometryPage m_geometryPages{};
@@ -87,6 +92,7 @@ namespace Ti::Rendering
         std::vector<MeshNode> m_meshNodes;
         uint32_t m_indexCount = 0;
         TiRHI::IndexType m_indexType{};
+        TiRHI::DescriptorSet m_meshSet;
     };
 
 } // namespace Ti::Rendering

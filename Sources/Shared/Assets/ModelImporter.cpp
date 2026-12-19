@@ -171,7 +171,9 @@ namespace Ti::Assets
             // Vertices
             for (uint32_t i = 0; i < mesh->mNumVertices; ++i)
             {
-                Rendering::StaticMesh::Vertex vertex;
+                Rendering::StaticMesh::Vertex vertex{.position = MathLib::Vector3f::zero(),
+                                                     .normal = MathLib::Vector3f::zero(),
+                                                     .uv = MathLib::Vector2f::zero()};
 
                 const aiVector3D& position = mesh->mVertices[i];
 

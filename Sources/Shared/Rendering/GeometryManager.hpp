@@ -86,11 +86,6 @@ namespace Ti::Rendering
             return m_indirectBufferAllocator.getRhiBuffer();
         }
 
-        TiRHI::DescriptorSet& getMeshSet()
-        {
-            return m_meshSet;
-        }
-
     private:
         Rendering::BufferPageAllocator m_vertexBufferAllocator;
 
@@ -101,9 +96,6 @@ namespace Ti::Rendering
         Rendering::BufferPageAllocator m_meshNodeAllocator;
 
         Rendering::BufferPageAllocator m_indirectBufferAllocator;
-
-        // Combine m_meshSectionAllocator and m_meshNodeAllocator
-        TiRHI::DescriptorSet m_meshSet;
 
         static constexpr uint64_t MaxVertexAllocSize = uint64_t{1} << 30; // 1 Gio;
 
