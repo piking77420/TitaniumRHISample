@@ -5,9 +5,10 @@
 
 namespace Ti::Assets
 {
-    StaticMesh::StaticMesh(Rendering::RhiThread& rhiThread, std::string name,
-                           std::vector<Rendering::StaticMesh::Vertex> vertices, std::vector<uint32_t> indices,
-                           std::vector<Assets::MeshSection> sections, std::vector<MeshNode> meshNodes,
+    StaticMesh::StaticMesh(Rendering::RhiThread& rhiThread, Rendering::GeometryManager& geometryManager,
+                           std::string name, std::vector<Rendering::StaticMesh::Vertex> vertices,
+                           std::vector<uint32_t> indices, std::vector<Assets::MeshSection> sections,
+                           std::vector<MeshNode> meshNodes,
                            std::vector<Assets::AssetWeakRef<Assets::Material>> materials)
         : Asset(std::move(name))
         , m_materials(std::move(materials))
@@ -38,7 +39,7 @@ namespace Ti::Assets
                         sizeof(meshSection.boundsMin));
 
             std::memcpy(meshSection.boundsMax.data(), reinterpret_cast<const float*>(&assetMeshSection.aabb.max),
-                sizeof(meshSection.boundsMax));
+                        sizeof(meshSection.boundsMax));
         }
 
         std::vector<Rendering::MeshNode> renderMeshNodes;
@@ -53,8 +54,9 @@ namespace Ti::Assets
             meshNodeRender.meshSectionIndex = meshNode.meshSectionIndex;
         }
 
-        m_staticMesh.reset(new Rendering::StaticMesh(rhiThread, getName(), std::move(vertices), std::move(indices),
-                                                     std::move(renderMeshSection), std::move(renderMeshNodes)));
+        m_staticMesh.reset(new Rendering::StaticMesh(rhiThread, geometryManager, getName(), std::move(vertices),
+                                                     std::move(indices), std::move(renderMeshSection),
+                                                     std::move(renderMeshNodes)));
     }
 
 } // namespace Ti::Assets

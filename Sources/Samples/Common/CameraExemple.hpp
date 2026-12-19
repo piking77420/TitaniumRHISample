@@ -7,6 +7,7 @@
 #include <Assets/AssetReference.hpp>
 #include <Assets/StaticMesh.hpp>
 #include <Assets/Sampler.hpp>
+#include <Rendering/GeometryManager.hpp>
 #include <future>
 
 namespace Ti::Assets

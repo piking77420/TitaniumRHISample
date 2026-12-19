@@ -9,10 +9,20 @@
 
 namespace Ti::Rendering
 {
-    StaticMesh::StaticMesh(RhiThread& rhiThread, std::string_view staticMeshName, std::vector<Vertex> verticies,
-                           std::vector<uint32_t> indicies, std::vector<MeshSection> meshSection,
-                           std::vector<Rendering::MeshNode> meshNode)
+    StaticMesh::~StaticMesh()
+    {
+        if (m_geometryPages.isValid())
+        {
+            m_geometryManager.freePages(getRhiThread(), m_geometryPages);
+            m_geometryPages = {};
+        }
+    }
+
+    StaticMesh::StaticMesh(RhiThread& rhiThread, GeometryManager& geometryManager, std::string_view staticMeshName,
+                           std::vector<Vertex> verticies, std::vector<uint32_t> indicies,
+                           std::vector<MeshSection> meshSection, std::vector<Rendering::MeshNode> meshNode)
         : GpuResource(rhiThread)
+        , m_geometryManager(geometryManager)
         , m_meshSection(std::move(meshSection))
         , m_meshNodes(std::move(meshNode))
     {
@@ -40,6 +50,15 @@ namespace Ti::Rendering
             }
         }
 
+        const std::optional page =
+            geometryManager.allocPage(std::as_bytes(std::span(verticies)), std::as_bytes(std::span(indicies)));
+
+        if (!page)
+        {
+            TI_LOG_ERROR(Rendering, "Static mesh '{}' Failed to alloc geometry page", staticMeshName);
+            return;
+        }
+        m_geometryPages = *page;
         m_indexCount = static_cast<uint32_t>(indicies.size());
         m_indexType = TiRHI::IndexType::UInt32;
 
@@ -55,24 +74,6 @@ namespace Ti::Rendering
             {
                 m_staticMeshResource.emplace(rhiThread.getDevice(), static_cast<uint32_t>(indexCount),
                                              TiRHI::IndexType::UInt32);
-
-                if (!m_staticMeshResource->vertexBuffer.setName(name + " VertexBuffer")
-                         .setUpdateMode(TiRHI::BufferUpdateMode::Static)
-                         .setUsage(TiRHI::BufferUsage::Vertex | TiRHI::BufferUsage::CopyDestination)
-                         .setSize(vertexBufferSize)
-                         .build())
-                {
-                    TI_LOG_ERROR(Rendering, "Failed to build vertex buffer for static mesh '{}'", name);
-                }
-
-                if (!m_staticMeshResource->indexBuffer.setName(name + " IndexBuffer")
-                         .setUpdateMode(TiRHI::BufferUpdateMode::Static)
-                         .setUsage(TiRHI::BufferUsage::Index | TiRHI::BufferUsage::CopyDestination)
-                         .setSize(indexBufferSize)
-                         .build())
-                {
-                    TI_LOG_ERROR(Rendering, "Failed to build index buffer for static mesh '{}'", name);
-                }
 
                 if (!m_staticMeshResource->meshSectionStructuredBuffer.setName(name + "Mesh Section")
                          .setUpdateMode(TiRHI::BufferUpdateMode::Static)
@@ -119,14 +120,18 @@ namespace Ti::Rendering
                 const std::span meshSectioData = std::as_bytes(std::span(meshSections));
                 const std::span meshNodesData = std::as_bytes(std::span(meshNodes));
 
-                // TODO BATCH BARRIER
-                cmd.transitionResource(m_staticMeshResource->vertexBuffer, TiRHI::ResourceState::CopyDestination);
-                cmd.uploadBuffer(m_staticMeshResource->vertexBuffer, 0, vertexData);
-                cmd.transitionResource(m_staticMeshResource->vertexBuffer, TiRHI::ResourceState::VertexBuffer);
+                TiRHI::Buffer& vertexBuffer = m_geometryManager.getVertexBuffer();
 
-                cmd.transitionResource(m_staticMeshResource->indexBuffer, TiRHI::ResourceState::CopyDestination);
-                cmd.uploadBuffer(m_staticMeshResource->indexBuffer, 0, indexData);
-                cmd.transitionResource(m_staticMeshResource->indexBuffer, TiRHI::ResourceState::IndexBuffer);
+                TiRHI::Buffer& indexBuffer = m_geometryManager.getIndexBuffer();
+
+                // TODO BATCH BARRIER
+                cmd.transitionResource(vertexBuffer, TiRHI::ResourceState::CopyDestination);
+                cmd.uploadBuffer(vertexBuffer, m_geometryPages.vertexPage.offset, vertexData);
+                cmd.transitionResource(vertexBuffer, TiRHI::ResourceState::VertexBuffer);
+
+                cmd.transitionResource(indexBuffer, TiRHI::ResourceState::CopyDestination);
+                cmd.uploadBuffer(indexBuffer, m_geometryPages.indexPage.offset, indexData);
+                cmd.transitionResource(indexBuffer, TiRHI::ResourceState::IndexBuffer);
 
                 cmd.transitionResource(m_staticMeshResource->meshSectionStructuredBuffer,
                                        TiRHI::ResourceState::CopyDestination);

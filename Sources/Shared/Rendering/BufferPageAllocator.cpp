@@ -6,6 +6,7 @@ namespace Ti::Rendering
     BufferPageAllocator::BufferPageAllocator(RhiThread& thread)
         : m_buffer(thread.getDevice())
     {
+        m_freePages.emplace_back(BufferPage{.offset = 0, .size = m_maxAllocatedSizeBytes});
     }
 
     TiRHI::Buffer& BufferPageAllocator::getRhiBuffer()

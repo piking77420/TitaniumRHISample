@@ -15,8 +15,23 @@ namespace Ti::Rendering
 
     struct GeometryPage
     {
-        BufferPage vertexPage;
-        BufferPage indexPage;
+        BufferPage vertexPage{};
+        BufferPage indexPage{};
+
+        bool isValid() const noexcept
+        {
+            return vertexPage.isValid() && indexPage.isValid();
+        }
+
+        bool isInvalidValid() const noexcept
+        {
+            return !isValid();
+        }
+
+        operator bool() const noexcept
+        {
+            return isValid();
+        }
     };
 
     /*
@@ -32,13 +47,6 @@ namespace Ti::Rendering
     class GeometryManager
     {
     public:
-        struct GeometryManagerCreateInfo
-        {
-            uint32_t vertexStride{0};
-            uint32_t indexStride{0};
-            // meshlet stride
-        };
-
         GeometryManager() = default;
         GeometryManager(RhiThread& RhiThread);
         ~GeometryManager() = default;
@@ -47,6 +55,8 @@ namespace Ti::Rendering
                                               std::span<const std::byte> indicies);
 
         void freePages(RhiThread& rhiThread, const GeometryPage& geometryPage) noexcept;
+
+        void collect(RhiThread& rhiThread);
 
         TiRHI::Buffer& getVertexBuffer()
         {
@@ -65,9 +75,9 @@ namespace Ti::Rendering
 
         Rendering::BufferPageAllocator m_indexBufferAllocator;
 
-        static constexpr uint64_t MaxVertexAllocSize = uint64_t{1} << 20;
+        static constexpr uint64_t MaxVertexAllocSize = uint64_t{1} << 30; // 1 Gio;
 
-        static constexpr uint64_t MaxIndexAllocSize = uint64_t{1} << 20;
+        static constexpr uint64_t MaxIndexAllocSize = uint64_t{1} << 29; // 512 Mio;
     };
 
 } // Ti::Rendering

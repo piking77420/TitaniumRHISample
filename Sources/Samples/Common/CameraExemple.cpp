@@ -396,13 +396,13 @@ namespace Ti::Common
     CameraExemple::loadAsyncStaticMesh(const std::filesystem::path& path)
     {
         return std::async(std::launch::async,
-                          [path = path, &assetManager = getAssetManager(),
-                           &rhiThread = getRhiThread()]() mutable -> Assets::AssetPtr<Assets::StaticMesh>
+                          [this, path = path]() mutable -> Assets::AssetPtr<Assets::StaticMesh>
                           {
                               using namespace std::chrono_literals;
 
                               Assets::ModelImporter modelLoad(path);
-                              auto staticMesh = modelLoad.makeStaticMesh(assetManager, rhiThread);
+                              auto staticMesh =
+                                  modelLoad.makeStaticMesh(getAssetManager(), getRhiThread(), getGeometryManager());
                               if (!staticMesh)
                               {
                                   TI_LOG_FATAL(Plateform, "Failed to load mesh {}", path.generic_string());

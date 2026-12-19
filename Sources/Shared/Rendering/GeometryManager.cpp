@@ -69,4 +69,11 @@ namespace Ti::Rendering
         m_vertexBufferAllocator.freePage(recorded, geometryPage.vertexPage);
         m_indexBufferAllocator.freePage(recorded, geometryPage.indexPage);
     }
+
+    void GeometryManager::collect(RhiThread& rhiThread)
+    {
+        m_vertexBufferAllocator.collectGarbage(rhiThread);
+        m_indexBufferAllocator.collectGarbage(rhiThread);
+    }
+
 }

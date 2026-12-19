@@ -9,7 +9,6 @@
 #include <Assets/Mesh.hpp>
 #include <Assets/Material.hpp>
 #include <Rendering/StaticMesh.hpp>
-#include <Rendering/GeometryManager.hpp>
 
 namespace Ti::Assets
 {
@@ -18,7 +17,7 @@ namespace Ti::Assets
     public:
         StaticMesh() = delete;
         ~StaticMesh() = default;
-        StaticMesh(Rendering::RhiThread& rhiThread, std::string name,
+        StaticMesh(Rendering::RhiThread& rhiThread, Rendering::GeometryManager& geometryManager, std::string name,
                    std::vector<Rendering::StaticMesh::Vertex> vertices, std::vector<uint32_t> indices,
                    std::vector<Assets::MeshSection> sections, std::vector<MeshNode> meshNodes,
                    std::vector<Assets::AssetWeakRef<Assets::Material>> materials);

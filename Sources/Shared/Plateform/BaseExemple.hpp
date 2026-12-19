@@ -100,6 +100,16 @@ namespace Ti::Plateform
             return m_assetManager;
         }
 
+        Rendering::GeometryManager& getGeometryManager()
+        {
+            return m_geometryManager;
+        }
+
+        const Rendering::GeometryManager& getGeometryManager() const
+        {
+            return m_geometryManager;
+        }
+
         static constexpr size_t ImageCount = 3;
 
         static constexpr std::array AppClearColor{0.1f, 0.2f, 0.4f, 1.0f};

@@ -131,7 +131,8 @@ namespace Ti::Assets
     {
     }
 
-    AssetPtr<StaticMesh> ModelImporter::makeStaticMesh(AssetManager& assetManager, Rendering::RhiThread& rhiThread)
+    AssetPtr<StaticMesh> ModelImporter::makeStaticMesh(AssetManager& assetManager, Rendering::RhiThread& rhiThread,
+                                                       Rendering::GeometryManager& geometryManager)
     {
         if (!std::filesystem::exists(m_path))
             return {};
@@ -218,9 +219,8 @@ namespace Ti::Assets
                 .indexCount = static_cast<uint32_t>(indices.size() - firstIndex),
                 .vertexOffset = vertexOffset,
                 .aabb = Core::Bound::AxisAlignedBoundingBox(
-                            MathLib::Vector3f(mesh->mAABB.mMin.x, mesh->mAABB.mMin.y, mesh->mAABB.mMin.z),
-                            MathLib::Vector3f(mesh->mAABB.mMax.x, mesh->mAABB.mMax.y, mesh->mAABB.mMax.z))
-            });
+                    MathLib::Vector3f(mesh->mAABB.mMin.x, mesh->mAABB.mMin.y, mesh->mAABB.mMin.z),
+                    MathLib::Vector3f(mesh->mAABB.mMax.x, mesh->mAABB.mMax.y, mesh->mAABB.mMax.z))});
         }
 
         if (!scene->mRootNode)
@@ -232,7 +232,7 @@ namespace Ti::Assets
         generateMeshSectionFromAssimpNode(scene, *scene->mRootNode, MathLib::Matrix4x4f::identity(), sectionsByMesh,
                                           meshDrawCommandIndex);
 
-        return assetManager.create<StaticMesh>(rhiThread, m_path.stem().string(), std::move(vertices),
+        return assetManager.create<StaticMesh>(rhiThread, geometryManager, m_path.stem().string(), std::move(vertices),
                                                std::move(indices), std::move(sectionsByMesh),
                                                std::move(meshDrawCommandIndex), std::move(materials));
     }

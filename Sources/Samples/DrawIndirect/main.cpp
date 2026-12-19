@@ -629,8 +629,10 @@ protected:
                                                     // order to keep alve the ptr
                     if (std::shared_ptr<Ti::Rendering::StaticMesh> renderStaticMesh = staticMesh->getStaticMesh())
                     {
-                        if (std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& staticMeshResource =
-                                renderStaticMesh->getStaticMeshResource())
+                        std::optional<Ti::Rendering::StaticMesh::StaticMeshResource>& staticMeshResource =
+                            renderStaticMesh->getStaticMeshResource();
+                        const Ti::Rendering::GeometryPage geoPage = renderStaticMesh->getGeometryPage();
+                        if (staticMeshResource && geoPage.isValid())
                         {
                             const auto& meshNodesAssets = staticMesh->getSections();
                             const auto& meshNodesNodes = staticMesh->getNodes();
@@ -650,8 +652,9 @@ protected:
                                     TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex,
                                                         .size = sizeof(PushConstantCpuDrawDrivend)}));
                                 cmd.bindDescriptorSet(m_viewSet, 0);
-                                cmd.bindVertexBuffer(0, 0, staticMeshResource->vertexBuffer);
-                                cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
+                                cmd.bindVertexBuffer(0, geoPage.vertexPage.offset,
+                                                     getGeometryManager().getVertexBuffer());
+                                cmd.bindIndexBuffer(getGeometryManager().getIndexBuffer(), geoPage.indexPage.offset,
                                                     renderStaticMesh->getIndexType());
                                 cmd.bindDescriptorSet(staticMeshResource->meshSet, 2);
 
@@ -714,8 +717,9 @@ protected:
                                 cmd.bindDescriptorSet(m_viewSet, 0);
                                 cmd.bindDescriptorSet(m_bindlessMaterialSet, 1);
                                 cmd.bindDescriptorSet(staticMeshResource->meshSet, 2);
-                                cmd.bindVertexBuffer(0, 0, staticMeshResource->vertexBuffer);
-                                cmd.bindIndexBuffer(staticMeshResource->indexBuffer, 0,
+                                cmd.bindVertexBuffer(0, geoPage.vertexPage.offset,
+                                                     getGeometryManager().getVertexBuffer());
+                                cmd.bindIndexBuffer(getGeometryManager().getIndexBuffer(), geoPage.indexPage.offset,
                                                     renderStaticMesh->getIndexType());
                                 cmd.pushConstant(&m_meshModel, sizeof(m_meshModel));
                                 cmd.drawIndexedIndirect(m_meshIndirectDrawBuffer, 0ull,

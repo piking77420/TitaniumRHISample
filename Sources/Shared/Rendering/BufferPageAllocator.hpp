@@ -11,8 +11,23 @@ namespace Ti::Rendering
 
     struct BufferPage
     {
-        uint64_t offset;
-        uint64_t size;
+        uint64_t offset = 0;
+        uint64_t size = 0;
+
+        bool isValid() const noexcept
+        {
+            return size != 0;
+        }
+
+        bool isInvalidValid() const noexcept
+        {
+            return !isValid();
+        }
+
+        operator bool() const noexcept
+        {
+            return isValid();
+        }
     };
 
     class BufferPageAllocator
@@ -37,7 +52,7 @@ namespace Ti::Rendering
     private:
         TiRHI::Buffer m_buffer;
 
-        uint64_t m_maxAllocatedSizeBytes = uint64_t{1} << 14;
+        uint64_t m_maxAllocatedSizeBytes = uint64_t{1} << 29; // 512 Mio
 
         std::vector<BufferPage> m_freePages;
 
