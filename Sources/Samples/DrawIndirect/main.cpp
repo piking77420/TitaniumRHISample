@@ -78,6 +78,8 @@ namespace
     {
         MathLib::Matrix4x4f model{};
     };
+
+    static constexpr uint64_t MaxIndirectDrawCount = 4096;
 }
 
 struct CloneFrustumView
@@ -102,9 +104,8 @@ public:
         , m_meshBoundsVertexBuffer(getDevice())
         , m_meshBoundsIndexBuffer(getDevice())
         , m_drawCloneFrustum(getDevice())
-        , m_indirectMaterialBuffer(getDevice())
-        , m_bindlessMaterialSet(getDevice())
-        , m_meshIndirectDrawBuffer(getDevice())
+        , m_indirectCpuBuffer(getDevice())
+        , m_instanceBuffer(getDevice())
     {
 
         std::scoped_lock _(getRhiThread().lock());
@@ -112,6 +113,15 @@ public:
             pushRhiCommand(
                 [this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread)
                 {
+                    if (!m_indirectCpuBuffer.setName("IndirectCpuBuffer")
+                             .setSize(MaxIndirectDrawCount * sizeof(TiRHI::DrawIndexedIndirectCommand))
+                             .setUsage(TiRHI::BufferUsage::Indirect)
+                             .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
+                             .build())
+                    {
+                        TI_LOG_FATAL(Rendering, "Failed to build {}", m_indirectCpuBuffer.getName());
+                    }
+
                     setupSceneRenderPass();
                     setupDrawCloneFrustum();
                     setupMeshBoundsBuffers();
@@ -171,6 +181,10 @@ protected:
 
     TiRHI::GraphicPipeline m_drawCloneFrustum;
 
+    TiRHI::Buffer m_instanceBuffer;
+
+    TiRHI::Buffer m_indirectCpuBuffer;
+
     struct TransfromDummy
     {
         MathLib::Vector3f position = MathLib::Vector3f::zero();
@@ -193,17 +207,7 @@ protected:
         MathLib::Matrix4x4f model = MathLib::Matrix4x4f::identity();
     };
 
-    TransfromDummy sponzaTransform;
-
-    TransfromDummy stanforDragonTransform;
-
-    TransfromDummy animalTransfrom;
-
-    TiRHI::Buffer m_indirectMaterialBuffer;
-
-    TiRHI::Buffer m_meshIndirectDrawBuffer;
-
-    TiRHI::DescriptorSet m_bindlessMaterialSet;
+    std::array<TransfromDummy, static_cast<size_t>(MeshExemple::Count)> m_transforms;
 
     struct CloneCamera
     {
@@ -252,106 +256,6 @@ protected:
         }
     }
 
-    void setupIndrectDrawBuffer(const Ti::Assets::StaticMesh& staticMesh)
-    {
-        const size_t nodeCount = staticMesh.getNodes().size();
-
-        if (!m_meshIndirectDrawBuffer.setName(" IndirectBuffer Scene")
-                 .setSize(nodeCount * sizeof(TiRHI::DrawIndexedIndirectCommand))
-                 .setUpdateMode(TiRHI::BufferUpdateMode::Static)
-                 .setUsage(TiRHI::BufferUsage::CopyDestination | TiRHI::BufferUsage::Indirect)
-                 .build())
-        {
-            TI_LOG_ERROR(Rendering, "Failed to build {}", m_meshIndirectDrawBuffer.getName());
-        }
-
-        pushRhiOnRecordCommand(
-            [this, &staticMesh /*unsafe but its ok*/](TiRHI::Device&, TiRHI::CommandList& cmd)
-            {
-                const std::span nodes = staticMesh.getNodes();
-                const std::span section = staticMesh.getSections();
-
-                std::vector<TiRHI::DrawIndexedIndirectCommand> drawIndirects;
-                drawIndirects.reserve(nodes.size());
-
-                for (const auto& node : nodes)
-                {
-                    const Ti::Assets::MeshSection& meshSection = section[node.meshSectionIndex];
-                    TiRHI::DrawIndexedIndirectCommand& drawIndirect = drawIndirects.emplace_back();
-                    drawIndirect = TiRHI::DrawIndexedIndirectCommand{
-                        .indexCount = meshSection.indexCount,
-                        .instanceCount = 1,
-                        .firstIndex = meshSection.firstIndex,
-                        .vertexOffset = static_cast<int32_t>(meshSection.vertexOffset),
-                        .firstInstance = 0,
-                    };
-                }
-
-                cmd.transitionResource(m_meshIndirectDrawBuffer, TiRHI::ResourceState::CopyDestination);
-                cmd.uploadBuffer(m_meshIndirectDrawBuffer, 0, std::as_bytes(std::span(drawIndirects)));
-                cmd.transitionResource(m_meshIndirectDrawBuffer, TiRHI::ResourceState::IndirectArgument);
-            });
-    }
-
-    void setupIndirectMaterials(const Ti::Assets::StaticMesh& staticMesh)
-    {
-        using DescriptorSet = TiRHI::DescriptorSet;
-        using SampledTexture = DescriptorSet::SampledTexture;
-        using ReadOnlyBuffer = DescriptorSet::ReadOnlyBuffer;
-        const auto baseColorBinding = [](const DescriptorSet& set) -> const SampledTexture::ValueType*
-        {
-            const auto bindings = set.getBindingValueVariant();
-            if (bindings.empty())
-                return nullptr;
-
-            const auto* binding = std::get_if<DescriptorSet::BindingStorage<SampledTexture>>(&bindings[0]);
-            return binding && !binding->values.empty() ? &binding->values : nullptr;
-        };
-
-        const auto materials = staticMesh.getMaterials();
-        std::vector<uint32_t> albedoIndices(std::max(size_t{1}, materials.size()), 0);
-        SampledTexture::ValueType textures = *baseColorBinding(m_missingTextureSet);
-        for (size_t i = 0; i < materials.size(); ++i)
-        {
-            const auto material = materials[i].lock();
-            const auto renderMaterial = material ? material->getRenderMaterial() : nullptr;
-            if (!renderMaterial)
-                continue;
-
-            const auto* baseColor = baseColorBinding(renderMaterial->getDescriptorSet());
-            if (baseColor)
-            {
-                albedoIndices[i] = static_cast<uint32_t>(textures.size());
-                textures.push_back(baseColor->front());
-            }
-        }
-
-        if (!m_indirectMaterialBuffer.setName("Indirect Material Buffer")
-                 .setSize(std::span(albedoIndices).size_bytes())
-                 .setUpdateMode(TiRHI::BufferUpdateMode::Static)
-                 .setUsage(TiRHI::BufferUsage::Structured | TiRHI::BufferUsage::CopyDestination)
-                 .build() ||
-            !m_bindlessMaterialSet.setName("Indirect Material Set")
-                 .setType(TiRHI::DescriptorSetType::Bindless)
-                 .declare<SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0, static_cast<uint32_t>(textures.size()))
-                 .declare<ReadOnlyBuffer>(TiRHI::ShaderStageFlags::Pixel, 1)
-                 .build())
-        {
-            TI_LOG_FATAL(Rendering, "Failed to build indirect material resources");
-        }
-
-        m_bindlessMaterialSet.write<SampledTexture>(0, std::move(textures))
-            .write<ReadOnlyBuffer>(1, ReadOnlyBuffer::ValueType{{&m_indirectMaterialBuffer, {}}});
-
-        getRhiThread().pushOnRecordCommand(
-            [this, albedoIndices = std::move(albedoIndices)](TiRHI::Device&, TiRHI::CommandList& cmd)
-            {
-                cmd.transitionResource(m_indirectMaterialBuffer, TiRHI::ResourceState::CopyDestination);
-                cmd.uploadBuffer(m_indirectMaterialBuffer, 0, std::as_bytes(std::span(albedoIndices)));
-                cmd.transitionResource(m_indirectMaterialBuffer, TiRHI::ResourceState::ShaderResource);
-            });
-    }
-
     void updateCloneCamera()
     {
         if (m_cloneCamera.freezeCloneCamera)
@@ -390,28 +294,6 @@ protected:
                 ImGui::TextDisabled("Loading Meshs  ...");
                 break;
             }
-        }
-
-        ImGui::Separator();
-        if (ImGui::Button("Swap fallback texture"))
-        {
-            std::scoped_lock _(getRhiThread().lock());
-            getRhiThread().pushRhiCommand(
-                [this](Ti::Rendering::RhiThread& thread)
-                {
-                    static int ping = 0;
-                    TiRHI::Texture* tex = ping == 0 ? &m_misingTexture : &m_misingTexture2;
-                    using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-                    m_missingTextureSet.write<TiRHI::DescriptorSet::SampledTexture>(
-                        0, SampledTextureValues{{tex, &m_samplerNearestRepeat->getRhiSampler()}});
-                    if (m_indirectMaterialBuffer)
-                    {
-                        m_bindlessMaterialSet.write<TiRHI::DescriptorSet::SampledTexture>(
-                            0, SampledTextureValues{{tex, &m_samplerNearestRepeat->getRhiSampler()}});
-                    }
-
-                    ping = (ping + 1) % 2;
-                });
         }
     }
 
@@ -473,13 +355,13 @@ protected:
             if (ImGui::BeginTabItem("Transform"))
             {
                 ImGui::Text("Sponza");
-                printTransform(sponzaTransform);
+                printTransform(m_transforms[0]);
 
                 ImGui::Text("Dragon");
-                printTransform(stanforDragonTransform);
+                printTransform(m_transforms[1]);
 
                 ImGui::Text("Animal");
-                printTransform(animalTransfrom);
+                printTransform(m_transforms[2]);
 
                 ImGui::EndTabItem();
             }
@@ -495,9 +377,8 @@ protected:
 
         ImGui::End();
 
-        sponzaTransform.computeModel();
-        stanforDragonTransform.computeModel();
-        animalTransfrom.computeModel();
+        for (auto& t : m_transforms)
+            t.computeModel();
     }
 
     void onRender()
@@ -605,8 +486,8 @@ protected:
         }
     }
 
-    void drawMesh(TiRHI::CommandList& cmd, const TransfromDummy& t,
-                  Ti::Assets::AssetPtr<const Ti::Assets::StaticMesh> staticMesh)
+    void drawMeshCpu(TiRHI::CommandList& cmd, const TransfromDummy& t,
+                     Ti::Assets::AssetPtr<const Ti::Assets::StaticMesh> staticMesh)
     {
         if (!staticMesh)
             return;
@@ -713,56 +594,12 @@ protected:
                         pushConstant.nodeIndex++;
                     }
                 }
-                break;
-                case DrawIndirect::DrawDriveMethod::CpuIndirect:
-                {
-                    /*
-                    uint32_t nodeIndex = 0;
 
-                    for (const auto& node : renderStaticMesh->getMeshNodes())
+                    if (m_showMeshBounds && !renderStaticMesh->getMeshNodes().empty())
                     {
-                        const auto& section = meshSection[node.meshSectionIndex];
-                        Ti::Core::Bound::AxisAlignedBoundingBox aabbW =
-                            Ti::Core::Bound::AxisAlignedBoundingBox::transform(
-                                meshNodesAssets[node.meshSectionIndex].aabb,
-                                m_meshModel * meshNodesNodes[nodeIndex++].modelMatrixL);
-
-                        if (m_cloneCamera.frustumW.inside(aabbW.min, aabbW.max))
-                        {
-                        }
+                        drawMeshBounds(cmd, staticMesh, descriptorSetMesh,
+                                       static_cast<uint32_t>(renderStaticMesh->getMeshNodes().size()), t);
                     }
-
-                    cmd.bindPipeline(createOrGetPipeline(
-                        m_meshPipelineIndirect, "Mesh Pipeline Indirect", m_bindlessMaterialSet,
-                        staticMeshResource->meshSet,
-                        TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex,
-                                            .size = sizeof(PushConstantCpuIndirect)},
-                        std::vector{std::wstring(L"DRAW_INDIRECT_EXAMPLE_BINDLESS=1")}));
-
-                    static_assert(sizeof(m_meshModel) == sizeof(PushConstantCpuIndirect));
-
-                    cmd.bindDescriptorSet(m_viewSet, 0);
-                    cmd.bindDescriptorSet(m_bindlessMaterialSet, 1);
-                    cmd.bindDescriptorSet(staticMeshResource->meshSet, 2);
-                    cmd.bindVertexBuffer(0, geoPage.vertexPage.offset,
-                                         getGeometryManager().getVertexBuffer());
-                    cmd.bindIndexBuffer(getGeometryManager().getIndexBuffer(), geoPage.indexPage.offset,
-                                        renderStaticMesh->getIndexType());
-                    cmd.pushConstant(&m_meshModel, sizeof(m_meshModel));
-                    cmd.drawIndexedIndirect(m_meshIndirectDrawBuffer, 0ull,
-                                            renderStaticMesh->getMeshNodes().size());*/
-                }
-                break;
-                case DrawIndirect::DrawDriveMethod::GpuIndirect:
-                    break;
-                default:
-                    break;
-                }
-
-                if (m_showMeshBounds && !renderStaticMesh->getMeshNodes().empty())
-                {
-                    drawMeshBounds(cmd, staticMesh, descriptorSetMesh,
-                                   static_cast<uint32_t>(renderStaticMesh->getMeshNodes().size()), t);
                 }
             }
         }
@@ -822,16 +659,24 @@ protected:
                 // draw the frustum first
                 drawCloneFrustum(cmd);
 
-                // draw meshes
-                if (m_meshes[static_cast<size_t>(MeshExemple::Sponza)].lock())
-                    drawMesh(cmd, sponzaTransform, m_meshes[static_cast<size_t>(MeshExemple::Sponza)].lock());
-
-                if (m_meshes[static_cast<size_t>(MeshExemple::StandfordDragon)].lock())
-                    drawMesh(cmd, stanforDragonTransform,
-                             m_meshes[static_cast<size_t>(MeshExemple::StandfordDragon)].lock());
-
-                if (m_meshes[static_cast<size_t>(MeshExemple::Animal)].lock())
-                    drawMesh(cmd, animalTransfrom, m_meshes[static_cast<size_t>(MeshExemple::Animal)].lock());
+                switch (m_drawDriveMethod)
+                {
+                case DrawIndirect::DrawDriveMethod::Cpu:
+                    for (size_t i = 0; i < static_cast<size_t>(MeshExemple::Count); i++)
+                    {
+                        if (auto mesh = m_meshes[i].lock())
+                        {
+                            drawMeshCpu(cmd, m_transforms[i], m_meshes[i].lock());
+                        }
+                    }
+                    break;
+                case DrawIndirect::DrawDriveMethod::CpuIndirect:
+                    break;
+                case DrawIndirect::DrawDriveMethod::GpuIndirect:
+                    break;
+                default:
+                    break;
+                }
 
                 if (useDynamicRendering)
                     cmd.endRendering();

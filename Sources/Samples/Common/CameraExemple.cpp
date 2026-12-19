@@ -18,7 +18,6 @@ namespace Ti::Common
         , m_sceneViewDescriptorSet(getDevice())
         , m_drawTextureToScreenTriangle(getDevice())
         , m_misingTexture(getDevice())
-        , m_misingTexture2(getDevice())
         , m_missingTextureSet(getDevice())
     {
         m_camera.setNear(0.1f).setFar(1000.0f).setFov(1.39626f);
@@ -50,7 +49,6 @@ namespace Ti::Common
         setupSceneView();
         setupDrawSceneViewPipeline();
         loadTexture("Texture/MissingTexture.png", m_misingTexture);
-        loadTexture("Texture/DiamondOre.png", m_misingTexture2);
 
         {
             std::scoped_lock _(getRhiThread().lock());

@@ -61,8 +61,6 @@ namespace Ti::Common
 
         TiRHI::Texture m_misingTexture;
 
-        TiRHI::Texture m_misingTexture2;
-
         TiRHI::DescriptorSet m_missingTextureSet;
 
         void setupSampler();
