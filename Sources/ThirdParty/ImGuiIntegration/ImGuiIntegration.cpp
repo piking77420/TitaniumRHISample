@@ -74,11 +74,12 @@ namespace Ti::ThirdParty
         init_info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
         init_info.CheckVkResultFn = check_vk_result;
         init_info.UseDynamicRendering = m_device->isUsing(TiRHI::AdapterFeatures::DynamicRendering);
+        const VkFormat colorFormat = static_cast<VkFormat>(TiRHI::Vulkan::Private::toVulkan(swapchain.getFormat()));
         if (init_info.UseDynamicRendering)
         {
-            init_info.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
-            const vk::Format f = TiRHI::Vulkan::Private::toVulkan(swapchain.getFormat());
-            init_info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = (VkFormat*)&f;
+            init_info.PipelineInfoMain.PipelineRenderingCreateInfo.sType =
+                VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
+            init_info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &colorFormat;
             init_info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
             init_info.PipelineInfoMain.RenderPass = VK_NULL_HANDLE;
         }

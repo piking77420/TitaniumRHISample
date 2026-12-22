@@ -1,5 +1,5 @@
 Texture2D<float4> colorTexture : register(t0);
-SamplerState colorSampler : register(s0);
+SamplerState colorSampler : register(s1);
 
 struct VSOutput
 {

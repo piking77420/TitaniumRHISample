@@ -87,12 +87,12 @@ protected:
 
         m_renderTargetSet = TiRHI::DescriptorSet{getDevice()};
         const bool renderTargetSetBuilt =
-            m_renderTargetSet.declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+            m_renderTargetSet.declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0)
+                .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 1)
                 .setName("SceneViewDescriptorSet")
                 .build();
-        using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-        m_renderTargetSet.write<TiRHI::DescriptorSet::SampledTexture>(
-            0, SampledTextureValues{{&m_renderTarget, &m_samplerNearestClamp}});
+        m_renderTargetSet.write<TiRHI::DescriptorSet::SampledImage>(0, {&m_renderTarget})
+            .write<TiRHI::DescriptorSet::SamplerBinding>(1, {&m_samplerNearestClamp});
         if (!renderTargetSetBuilt)
         {
             TI_LOG_FATAL(Rendering, "Failed to build {}", m_renderTargetSet.getName());
@@ -115,13 +115,13 @@ protected:
 
     void setupPipeline()
     {
-        m_drawTextureToScreen = std::move(compilePsoVertexFrag("drawTextureToScreenTriangle.hlsl",
+        m_drawTextureToScreen = std::move(compilePsoVertexFrag("Shaders/drawTextureToScreenTriangle.hlsl",
                                                                L"drawTextureToScreenTriangle.vert.spriv",
                                                                L"drawTextureToScreenTriangle.pixel.spriv"));
 
         if (!m_drawTextureToScreen.setName("DrawTextureToScreen Pipeline")
                  .setDescriptorSetLayoutEntries(std::array{
-                     TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_renderTargetSet.getBindingsLayout(), 0}})
+                     m_renderTargetSet.asEntry(0)})
                  .setRenderPassDescritptor(&getSwapChain().getRenderPassDescriptor())
                  .build())
         {
@@ -136,15 +136,14 @@ protected:
                                            .outPutModuleName = L"RasterizedTiriangleOutPut.comp.spriv"}};
 
             std::vector<CompileModuleData> moduleDatas = compileShader(
-                (std::filesystem::path(TITANIUM_RESOURCE_DIR) / "triangleCompute.hlsl").generic_string().c_str(),
+                (std::filesystem::path(TITANIUM_RESOURCE_DIR) / "Shaders/triangleCompute.hlsl").generic_string().c_str(),
                 entryPoint);
 
             for (auto& moduleDatas : moduleDatas)
                 m_computePipeline.addModule(moduleDatas.stage, std::move(moduleDatas.data),
                                             std::move(moduleDatas.entryPoint));
             if (!m_computePipeline.setName("ComputePipeline Pipeline")
-                     .setDescriptorSetLayoutEntries(std::array{TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{
-                         m_renderTargetComputeSet.getBindingsLayout(), 0}})
+                     .setDescriptorSetLayoutEntries(std::array{m_renderTargetComputeSet.asEntry(0)})
                      .build())
             {
                 TI_LOG_FATAL(Core, "Failed to build pipeline {}", m_drawTextureToScreen.getName());

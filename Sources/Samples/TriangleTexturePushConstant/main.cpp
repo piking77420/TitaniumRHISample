@@ -43,7 +43,7 @@ protected:
 
     void setupPipeline()
     {
-        const fs::path resourceDir = fs::path(TITANIUM_RESOURCE_DIR) / "triangleColorPushConstant.hlsl";
+        const fs::path resourceDir = fs::path(TITANIUM_RESOURCE_DIR) / "Shaders/triangleColorPushConstant.hlsl";
         const std::vector<Compiler::ShaderEntryPoint> entryPoint = {
             Compiler::ShaderEntryPoint{.stage = Compiler::ShaderStage::Vertex,
                                        .entryPoint = L"VSMain"sv,

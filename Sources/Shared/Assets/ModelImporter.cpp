@@ -5,18 +5,19 @@
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 
+#include <Vector3.hpp>
+#include <Vector2.hpp>
+#include <limits>
+#include <vector>
+#include <string>
+#include <Assets/AssetManager.hpp>
 #include <Assets/StaticMesh.hpp>
 #include <Assets/Mesh.hpp>
 #include <Assets/Material.hpp>
 #include <Assets/Image.hpp>
 #include <Assets/Texture.hpp>
+#include <Core/Bound/AxisAlignedBoundingBox.hpp>
 #include <Core/Log.hpp>
-#include <limits>
-#include <vector>
-#include <string>
-#include <Vector3.hpp>
-#include <Vector2.hpp>
-#include <Assets/AssetManager.hpp>
 #include <Rendering/RhiThread.hpp>
 
 namespace Ti::Assets
@@ -130,7 +131,8 @@ namespace Ti::Assets
     {
     }
 
-    AssetPtr<StaticMesh> ModelImporter::makeStaticMesh(AssetManager& assetManager, Rendering::RhiThread& rhiThread)
+    AssetPtr<StaticMesh> ModelImporter::makeStaticMesh(AssetManager& assetManager, Rendering::RhiThread& rhiThread,
+                                                       Rendering::GeometryManager& geometryManager)
     {
         if (!std::filesystem::exists(m_path))
             return {};
@@ -139,7 +141,8 @@ namespace Ti::Assets
 
         const aiScene* scene = importer.ReadFile(
             m_path.string(), aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_JoinIdenticalVertices |
-                                 aiProcess_ImproveCacheLocality | aiProcess_PreTransformVertices | aiProcess_FlipUVs);
+                                 aiProcess_ImproveCacheLocality | aiProcess_PreTransformVertices | aiProcess_FlipUVs |
+                                 aiProcess_GenBoundingBoxes);
 
         if (!scene || !scene->HasMeshes())
             return {};
@@ -149,7 +152,8 @@ namespace Ti::Assets
 
         std::vector<Rendering::StaticMesh::Vertex> vertices;
         std::vector<uint32_t> indices;
-        std::vector<Assets::MeshSection> sectionsByMesh(scene->mNumMeshes);
+        std::vector<Assets::MeshSection> sectionsByMesh;
+        sectionsByMesh.reserve(scene->mNumMeshes);
 
         for (uint32_t m = 0; m < scene->mNumMeshes; ++m)
         {
@@ -167,7 +171,9 @@ namespace Ti::Assets
             // Vertices
             for (uint32_t i = 0; i < mesh->mNumVertices; ++i)
             {
-                Rendering::StaticMesh::Vertex vertex;
+                Rendering::StaticMesh::Vertex vertex{.position = MathLib::Vector3f::zero(),
+                                                     .normal = MathLib::Vector3f::zero(),
+                                                     .uv = MathLib::Vector2f::zero()};
 
                 const aiVector3D& position = mesh->mVertices[i];
 
@@ -210,8 +216,13 @@ namespace Ti::Assets
                 return {};
             }
 
-            sectionsByMesh[m] =
-                Assets::MeshSection{firstIndex, static_cast<uint32_t>(indices.size() - firstIndex), vertexOffset};
+            sectionsByMesh.emplace_back(Assets::MeshSection{
+                .firstIndex = firstIndex,
+                .indexCount = static_cast<uint32_t>(indices.size() - firstIndex),
+                .vertexOffset = vertexOffset,
+                .aabb = Core::Bound::AxisAlignedBoundingBox(
+                    MathLib::Vector3f(mesh->mAABB.mMin.x, mesh->mAABB.mMin.y, mesh->mAABB.mMin.z),
+                    MathLib::Vector3f(mesh->mAABB.mMax.x, mesh->mAABB.mMax.y, mesh->mAABB.mMax.z))});
         }
 
         if (!scene->mRootNode)
@@ -223,7 +234,7 @@ namespace Ti::Assets
         generateMeshSectionFromAssimpNode(scene, *scene->mRootNode, MathLib::Matrix4x4f::identity(), sectionsByMesh,
                                           meshDrawCommandIndex);
 
-        return assetManager.create<StaticMesh>(rhiThread, m_path.stem().string(), std::move(vertices),
+        return assetManager.create<StaticMesh>(rhiThread, geometryManager, m_path.stem().string(), std::move(vertices),
                                                std::move(indices), std::move(sectionsByMesh),
                                                std::move(meshDrawCommandIndex), std::move(materials));
     }

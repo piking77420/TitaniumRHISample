@@ -8,12 +8,14 @@
 #include <string_view>
 #include <vector>
 
-#include <Titanium/TitaniumHeader.hpp>
-#include <Rendering/Mesh.hpp>
-#include <Rendering/GpuResource.hpp>
 #include <Vector3.hpp>
 #include <Vector2.hpp>
 #include <Matrix4x4.hpp>
+
+#include <Titanium/TitaniumHeader.hpp>
+#include <Rendering/Mesh.hpp>
+#include <Rendering/GpuResource.hpp>
+#include <Rendering/GeometryManager.hpp>
 
 namespace Ti::Rendering
 {
@@ -29,43 +31,13 @@ namespace Ti::Rendering
             MathLib::Vector2f uv;
         };
 
-        struct StaticMeshResource // ~Rhi handles
-        {
-            TiRHI::Buffer vertexBuffer;
-            TiRHI::Buffer indexBuffer;
-            TiRHI::Buffer meshSectionStructuredBuffer;
-            TiRHI::Buffer meshNodeStructuredBuffer;
-            TiRHI::Buffer indirectBuffer;
-            TiRHI::DescriptorSet meshSet;
-
-            explicit StaticMeshResource(TiRHI::Device& device, uint32_t newIndexCount, TiRHI::IndexType newType)
-                : vertexBuffer(device)
-                , indexBuffer(device)
-                , meshSectionStructuredBuffer(device)
-                , meshNodeStructuredBuffer(device)
-                , indirectBuffer(device)
-                , meshSet(device)
-            {
-            }
-        };
-
         StaticMesh() = delete;
-        explicit StaticMesh(RhiThread& rhiThread, std::string_view staticMeshName, std::vector<Vertex> verticies,
-                            std::vector<uint32_t> indicies, std::vector<MeshSection> meshSection,
-                            std::vector<Rendering::MeshNode> meshNode);
-        ~StaticMesh() override = default;
+        explicit StaticMesh(RhiThread& rhiThread, GeometryManager& geometryManager, std::string_view staticMeshName,
+                            std::vector<Vertex> verticies, std::vector<uint32_t> indicies,
+                            std::vector<MeshSection> meshSection, std::vector<Rendering::MeshNode> meshNode);
+        ~StaticMesh() override;
 
         bool isValid() const;
-
-        TiRHI::Buffer* getVertexBuffer() noexcept
-        {
-            return m_staticMeshResource ? &m_staticMeshResource->vertexBuffer : nullptr;
-        }
-
-        TiRHI::Buffer* getIndexBuffer() noexcept
-        {
-            return m_staticMeshResource ? &m_staticMeshResource->indexBuffer : nullptr;
-        }
 
         uint32_t getIndexCount() const noexcept
         {
@@ -92,11 +64,6 @@ namespace Ti::Rendering
             }};
         }
 
-        std::optional<StaticMeshResource>& getStaticMeshResource()
-        {
-            return m_staticMeshResource; // maybe mutable
-        }
-
         std::span<const MeshNode> getMeshNodes() const
         {
             return m_meshNodes;
@@ -107,13 +74,25 @@ namespace Ti::Rendering
             return m_meshSection;
         }
 
+        GeometryPage getGeometryPage() const noexcept
+        {
+            return m_geometryPages;
+        }
+
+        TiRHI::DescriptorSet& getSet()
+        {
+            return m_meshSet;
+        }
+
     private:
-        std::optional<StaticMeshResource> m_staticMeshResource;
+        GeometryManager& m_geometryManager;
+        GeometryPage m_geometryPages{};
         // Can be used my the host to record commands
         std::vector<MeshSection> m_meshSection;
         std::vector<MeshNode> m_meshNodes;
         uint32_t m_indexCount = 0;
         TiRHI::IndexType m_indexType{};
+        TiRHI::DescriptorSet m_meshSet;
     };
 
 } // namespace Ti::Rendering

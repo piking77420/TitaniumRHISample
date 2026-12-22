@@ -85,9 +85,7 @@ namespace Ti::Plateform
                 if (getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
                 {
                     const std::array colorTargets{TiRHI::BeginRendering::ColorTarget{
-                        .loadOp = TiRHI::LoadOp::Clear,
-                        .storeOp = TiRHI::StoreOp::Store,
-                        .clearColor = AppClearColor}};
+                        .loadOp = TiRHI::LoadOp::Clear, .storeOp = TiRHI::StoreOp::Store, .clearColor = AppClearColor}};
                     TiRHI::BeginRendering beginRendering{};
                     beginRendering.colorTargets = colorTargets;
                     beginRendering.renderArea = renderArea;
@@ -138,7 +136,6 @@ namespace Ti::Plateform
             handleResize();
             update();
 
-
             // Could on other thread for sake of simplicty of exemple only assets are loaded async
             // but you could put this scope on his own thread
             {
@@ -151,6 +148,7 @@ namespace Ti::Plateform
                 render();
 
                 device.beginFrame();
+                m_geometryManager.collect(getRhiThread());
                 // TODO change acquire struct
                 std::optional<TiRHI::AcquiredFrame> acquire = record(commandList, swapChain);
                 if (acquire)

@@ -86,7 +86,7 @@ namespace Ti::Common
         };
 
         std::vector<std::wstring_view> definesView;
-        definesView.reserve(defines.size() + 1);
+        definesView.reserve(defines.size() + 2);
 #if defined(TITANIUM_VULKAN)
         definesView.push_back(L"VULKAN=1");
 #elif defined(TITANIUM_DIRECT_X12)
@@ -94,6 +94,9 @@ namespace Ti::Common
 #else
 #error "Unsupported graphics API"
 #endif
+
+        definesView.push_back(L"PUSH_CONSTANT_SPACE=100");
+        definesView.push_back(L"PUSH_CONSTANT_REGISTER=0");
 
         for (const auto& wstring : defines)
         {
@@ -192,14 +195,16 @@ namespace Ti::Common
     TiRHI::GraphicPipeline Exemple::compilePsoVertexFrag(std::string_view shaderName,
                                                          std::wstring_view vertexModuleOutPutName,
                                                          std::wstring_view pixelModuleOutPutName,
-                                                         const std::vector<std::wstring>& defines)
+                                                         const std::vector<std::wstring>& defines,
+                                                         const wchar_t* vertexProfile)
     {
         using namespace Ti::ShaderCompiler;
 
         const std::vector<Compiler::ShaderEntryPoint> entryPoint = {
             Compiler::ShaderEntryPoint{.stage = Compiler::ShaderStage::Vertex,
                                        .entryPoint = L"VSMain"sv,
-                                       .outPutModuleName = vertexModuleOutPutName},
+                                       .outPutModuleName = vertexModuleOutPutName,
+                                       .profile = vertexProfile},
             Compiler::ShaderEntryPoint{.stage = Compiler::ShaderStage::Pixel,
                                        .entryPoint = L"PSMain"sv,
                                        .outPutModuleName = pixelModuleOutPutName}};

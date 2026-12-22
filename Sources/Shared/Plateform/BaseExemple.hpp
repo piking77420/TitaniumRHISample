@@ -100,6 +100,16 @@ namespace Ti::Plateform
             return m_assetManager;
         }
 
+        Rendering::GeometryManager& getGeometryManager()
+        {
+            return m_geometryManager;
+        }
+
+        const Rendering::GeometryManager& getGeometryManager() const
+        {
+            return m_geometryManager;
+        }
+
         static constexpr size_t ImageCount = 3;
 
         static constexpr std::array AppClearColor{0.1f, 0.2f, 0.4f, 1.0f};
@@ -116,9 +126,10 @@ namespace Ti::Plateform
         // important to use module in the future render(multithread) and the exemples
         Ti::Rendering::RhiThread m_rhiThread;
 
-        Assets::AssetManager m_assetManager;
-
         Ti::Rendering::GeometryManager m_geometryManager;
+
+        // Destroy meshes before the geometry allocator they return pages to.
+        Assets::AssetManager m_assetManager;
 
         Ti::ThirdParty::ImguiIntegration m_imguiIntegration;
     };

@@ -7,23 +7,17 @@
 #include <Assets/Texture.hpp>
 #include <Assets/Sampler.hpp>
 
-struct FrameConstantBuffer
-{
-    MathLib::Matrix4x4f wvp;
-} frameConstantBuffer;
-
 namespace Ti::Common
 {
 
     CameraExemple::CameraExemple(std::string name, std::vector<TiRHI::AdapterFeatures> featuresToEnable)
         : Ti::Common::Exemple(std::move(name), std::move(featuresToEnable))
         , m_sceneViewTexture(getDevice())
-        , m_rootConstantBuffer(getDevice())
+        , m_viewConstantBuffer(getDevice())
         , m_viewSet(getDevice())
         , m_sceneViewDescriptorSet(getDevice())
         , m_drawTextureToScreenTriangle(getDevice())
         , m_misingTexture(getDevice())
-        , m_misingTexture2(getDevice())
         , m_missingTextureSet(getDevice())
     {
         m_camera.setNear(0.1f).setFar(1000.0f).setFov(1.39626f);
@@ -37,10 +31,11 @@ namespace Ti::Common
             getRhiThread().pushRhiCommand(
                 [this](Rendering::RhiThread& thread)
                 {
-                    const bool success = m_rootConstantBuffer.setName("ConstantBuffer")
-                                             .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
+                    const bool success = m_viewConstantBuffer.setName("ViewConstantBuffer")
+                                             .setMemory(TiRHI::BufferMemory::HostVisible)
+                                             .setFrameMode(TiRHI::BufferFrameMode::PerFrame)
                                              .setUsage(TiRHI::BufferUsage::Constant)
-                                             .setSize(getDevice().alignConstantBuffer(sizeof(frameConstantBuffer)))
+                                             .setSize(getDevice().alignConstantBuffer(sizeof(m_viewBuffer)))
                                              .build();
 
                     if (!success)
@@ -55,7 +50,6 @@ namespace Ti::Common
         setupSceneView();
         setupDrawSceneViewPipeline();
         loadTexture("Texture/MissingTexture.png", m_misingTexture);
-        loadTexture("Texture/DiamondOre.png", m_misingTexture2);
 
         {
             std::scoped_lock _(getRhiThread().lock());
@@ -66,9 +60,8 @@ namespace Ti::Common
                         m_viewSet.declare<TiRHI::DescriptorSet::ConstantBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
                             .setName("View Set")
                             .build();
-                    using ConstantBufferValues = TiRHI::DescriptorSet::ConstantBuffer::ValueType;
-                    m_viewSet.write<TiRHI::DescriptorSet::ConstantBuffer>(1,
-                                                                          ConstantBufferValues{&m_rootConstantBuffer});
+                    using ConstantBuffer = TiRHI::DescriptorSet::ConstantBuffer;
+                    m_viewSet.write<ConstantBuffer>(1, ConstantBuffer::ValueType{{&m_viewConstantBuffer, {}}});
 
                     if (!success)
                     {
@@ -76,12 +69,12 @@ namespace Ti::Common
                     }
 
                     success = m_missingTextureSet
-                                  .declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                                  .declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0)
+                                  .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 1)
                                   .setName("MissingTexture Set")
                                   .build();
-                    using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-                    m_missingTextureSet.write<TiRHI::DescriptorSet::SampledTexture>(
-                        0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
+                    m_missingTextureSet.write<TiRHI::DescriptorSet::SampledImage>(0, {&m_misingTexture})
+                        .write<TiRHI::DescriptorSet::SamplerBinding>(1, {&m_samplerNearestRepeat->getRhiSampler()});
 
                     if (!success)
                     {
@@ -145,12 +138,12 @@ namespace Ti::Common
                 m_sceneViewDescriptorSet = TiRHI::DescriptorSet{getDevice()};
                 const bool descriptorSetBuilt =
                     m_sceneViewDescriptorSet
-                        .declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                        .declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0)
+                        .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 1)
                         .setName("SceneViewDescriptorSet")
                         .build();
-                using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-                m_sceneViewDescriptorSet.write<TiRHI::DescriptorSet::SampledTexture>(
-                    0, SampledTextureValues{{&m_sceneViewTexture, &m_samplerNearestClamp->getRhiSampler()}});
+                m_sceneViewDescriptorSet.write<TiRHI::DescriptorSet::SampledImage>(0, {&m_sceneViewTexture})
+                    .write<TiRHI::DescriptorSet::SamplerBinding>(1, {&m_samplerNearestClamp->getRhiSampler()});
                 if (!descriptorSetBuilt)
                 {
                     TI_LOG_FATAL(Rendering, "Failed to build {}", m_sceneViewDescriptorSet.getName());
@@ -176,7 +169,15 @@ namespace Ti::Common
 
     void CameraExemple::onRender()
     {
-        //
+        if (std::byte* ptr = m_viewConstantBuffer.beginDynamicUpdate())
+        {
+            ViewBuffer* viewBuffer = reinterpret_cast<ViewBuffer*>(ptr);
+            viewBuffer->projection = m_camera.getProjection();
+            viewBuffer->view = m_camera.getView();
+            viewBuffer->viewProjection = m_camera.getViewProjection();
+
+            m_viewConstantBuffer.endDynamicUpdate();
+        }
     }
 
     void CameraExemple::setupDrawSceneViewPipeline()
@@ -393,13 +394,13 @@ namespace Ti::Common
     CameraExemple::loadAsyncStaticMesh(const std::filesystem::path& path)
     {
         return std::async(std::launch::async,
-                          [path = path, &assetManager = getAssetManager(),
-                           &rhiThread = getRhiThread()]() mutable -> Assets::AssetPtr<Assets::StaticMesh>
+                          [this, path = path]() mutable -> Assets::AssetPtr<Assets::StaticMesh>
                           {
                               using namespace std::chrono_literals;
 
                               Assets::ModelImporter modelLoad(path);
-                              auto staticMesh = modelLoad.makeStaticMesh(assetManager, rhiThread);
+                              auto staticMesh =
+                                  modelLoad.makeStaticMesh(getAssetManager(), getRhiThread(), getGeometryManager());
                               if (!staticMesh)
                               {
                                   TI_LOG_FATAL(Plateform, "Failed to load mesh {}", path.generic_string());

@@ -9,7 +9,6 @@
 #include <Assets/Mesh.hpp>
 #include <Assets/Material.hpp>
 #include <Rendering/StaticMesh.hpp>
-#include <Rendering/GeometryManager.hpp>
 
 namespace Ti::Assets
 {
@@ -18,7 +17,7 @@ namespace Ti::Assets
     public:
         StaticMesh() = delete;
         ~StaticMesh() = default;
-        StaticMesh(Rendering::RhiThread& rhiThread, std::string name,
+        StaticMesh(Rendering::RhiThread& rhiThread, Rendering::GeometryManager& geometryManager, std::string name,
                    std::vector<Rendering::StaticMesh::Vertex> vertices, std::vector<uint32_t> indices,
                    std::vector<Assets::MeshSection> sections, std::vector<MeshNode> meshNodes,
                    std::vector<Assets::AssetWeakRef<Assets::Material>> materials);
@@ -38,6 +37,11 @@ namespace Ti::Assets
             return m_sections;
         }
 
+        std::span<const Assets::MeshNode> getNodes() const noexcept
+        {
+            return m_meshNodes;
+        }
+
         std::span<const Assets::AssetWeakRef<Assets::Material>> getMaterials() const
         {
             return m_materials;
@@ -48,6 +52,7 @@ namespace Ti::Assets
         std::vector<uint32_t> m_indices;
         std::vector<Assets::MeshSection> m_sections;
         std::vector<Assets::AssetWeakRef<Assets::Material>> m_materials;
+        std::vector<MeshNode> m_meshNodes;
         std::shared_ptr<Rendering::StaticMesh> m_staticMesh;
         bool m_cpuAccesible = false;
     };

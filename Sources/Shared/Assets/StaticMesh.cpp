@@ -5,34 +5,43 @@
 
 namespace Ti::Assets
 {
-    StaticMesh::StaticMesh(Rendering::RhiThread& rhiThread, std::string name,
-                           std::vector<Rendering::StaticMesh::Vertex> vertices, std::vector<uint32_t> indices,
-                           std::vector<Assets::MeshSection> sections, std::vector<MeshNode> meshNodes,
+    StaticMesh::StaticMesh(Rendering::RhiThread& rhiThread, Rendering::GeometryManager& geometryManager,
+                           std::string name, std::vector<Rendering::StaticMesh::Vertex> vertices,
+                           std::vector<uint32_t> indices, std::vector<Assets::MeshSection> sections,
+                           std::vector<MeshNode> meshNodes,
                            std::vector<Assets::AssetWeakRef<Assets::Material>> materials)
         : Asset(std::move(name))
         , m_materials(std::move(materials))
+        , m_sections(std::move(sections))
+        , m_meshNodes(std::move(meshNodes))
     {
         if (m_cpuAccesible)
         {
             m_vertices = vertices;
             m_indices = indices;
-            m_sections = sections;
         }
 
         std::vector<Rendering::MeshSection> renderMeshSection;
-        renderMeshSection.reserve(sections.size());
+        renderMeshSection.reserve(m_sections.size());
 
-        for (const auto& assetMeshSection : sections)
+        for (const auto& assetMeshSection : m_sections)
         {
-            auto& meshSect = renderMeshSection.emplace_back();
-            meshSect.firstIndex = assetMeshSection.firstIndex;
-            meshSect.indexCount = assetMeshSection.indexCount;
-            meshSect.vertexOffset = assetMeshSection.vertexOffset;
+            Rendering::MeshSection& meshSection = renderMeshSection.emplace_back(Rendering::MeshSection{
+                .firstIndex = assetMeshSection.firstIndex,
+                .indexCount = assetMeshSection.indexCount,
+                .vertexOffset = assetMeshSection.vertexOffset,
+                .padding = 0u,
+                .boundsMin = {},
+                .boundsMax = {},
+            });
+
+            std::memcpy(meshSection.boundsMin.data(), assetMeshSection.aabb.min.data(), sizeof(meshSection.boundsMin));
+            std::memcpy(meshSection.boundsMax.data(), assetMeshSection.aabb.max.data(), sizeof(meshSection.boundsMax));
         }
 
         std::vector<Rendering::MeshNode> renderMeshNodes;
-        renderMeshNodes.reserve(meshNodes.size());
-        for (const auto& meshNode : meshNodes)
+        renderMeshNodes.reserve(m_meshNodes.size());
+        for (const auto& meshNode : m_meshNodes)
         {
             auto& meshNodeRender = renderMeshNodes.emplace_back();
             static_assert(sizeof(meshNodeRender.modelMatrixL) == sizeof(meshNode.modelMatrixL));
@@ -42,8 +51,9 @@ namespace Ti::Assets
             meshNodeRender.meshSectionIndex = meshNode.meshSectionIndex;
         }
 
-        m_staticMesh.reset(new Rendering::StaticMesh(rhiThread, getName(), std::move(vertices), std::move(indices),
-                                                     std::move(renderMeshSection), std::move(renderMeshNodes)));
+        m_staticMesh.reset(new Rendering::StaticMesh(rhiThread, geometryManager, getName(), std::move(vertices),
+                                                     std::move(indices), std::move(renderMeshSection),
+                                                     std::move(renderMeshNodes)));
     }
 
 } // namespace Ti::Assets

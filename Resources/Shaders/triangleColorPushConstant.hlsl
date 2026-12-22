@@ -1,11 +1,9 @@
-
 struct PushConstants
 {
     float4 color;
 };
 
-[[vk::push_constant]]
-PushConstants pushConstants;
+#include "PushConstants.hlsl"
 
 struct VSOutput
 {
