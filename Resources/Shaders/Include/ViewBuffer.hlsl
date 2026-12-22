@@ -9,11 +9,14 @@
 #define VIEW_BUFFER_SPACE space0
 #endif
 
+#include "Frustum.hlsl"
+
 cbuffer ViewBuffer : register(VIEW_BUFFER_BINDING, VIEW_BUFFER_SPACE)
 {
 	float4x4 view;
 	float4x4 projection;
 	float4x4 viewProjection;
+    Frustum frustum;
 };
 
 #endif // VIEW_BUFFER_INCLUDE_HLSL

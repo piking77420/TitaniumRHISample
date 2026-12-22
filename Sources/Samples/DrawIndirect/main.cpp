@@ -219,7 +219,9 @@ protected:
     TiRHI::GraphicPipeline m_drawCloneFrustum;
 
     TiRHI::Buffer m_matrixBuffer;
+
     TiRHI::DescriptorSet m_drawSet;
+
     std::vector<MathLib::Matrix4x4f> m_worldMatrices;
 
     TiRHI::Buffer m_instanceBuffer;
@@ -426,7 +428,21 @@ protected:
 
     void onRender()
     {
-        CameraExemple::onRender();
+        // CameraExemple::onRender();
+        if (std::byte* ptr = m_viewConstantBuffer.beginDynamicUpdate())
+        {
+            ViewBuffer* viewBuffer = reinterpret_cast<ViewBuffer*>(ptr);
+            viewBuffer->projection = m_camera.getProjection();
+            viewBuffer->view = m_camera.getView();
+            viewBuffer->viewProjection = m_camera.getViewProjection();
+
+            float* furstumPlanePtr = &viewBuffer->planes[0][0];
+            const float* furstumPlanePtrCpu = reinterpret_cast<const float*>(&m_cloneCamera.frustumW.getPlanes()[0]);
+
+            std::memcpy(furstumPlanePtr, furstumPlanePtrCpu, sizeof(Ti::Core::Math::Plane) * 6);
+
+            m_viewConstantBuffer.endDynamicUpdate();
+        }
     }
 
     TiRHI::GraphicPipeline& createOrGetPipeline(std::optional<TiRHI::GraphicPipeline>& pipeline, std::string_view name,
