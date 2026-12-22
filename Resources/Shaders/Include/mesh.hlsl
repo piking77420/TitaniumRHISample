@@ -19,11 +19,14 @@
 		uint2 padding;
 	};
 
-#ifndef MESH_BUFFER_SPACE
-#define MESH_BUFFER_SPACE space2
-#endif
-
-StructuredBuffer<MeshSection> MeshSectionBuffer : register(t0, MESH_BUFFER_SPACE);
-StructuredBuffer<MeshNode> MeshNodeBuffer : register(t1, MESH_BUFFER_SPACE);
+struct DrawInstance
+{
+    uint modelIndex;
+    uint meshNodeIndex;
+    uint textureIndex;
+    uint firstMeshSection;
+    uint firstIndex;
+    int baseVertex;
+};
 
 #endif // MESH_HLSL

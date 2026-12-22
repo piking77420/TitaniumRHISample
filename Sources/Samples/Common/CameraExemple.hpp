@@ -4,7 +4,6 @@
 #include <Common/Exemple.hpp>
 #include <Common/CameraController.hpp>
 #include <Core/Camera.hpp>
-#include <Core/Frustum.hpp>
 #include <Assets/AssetReference.hpp>
 #include <Assets/StaticMesh.hpp>
 #include <Assets/Sampler.hpp>
@@ -40,7 +39,6 @@ namespace Ti::Common
             MathLib::Matrix4x4f view;
             MathLib::Matrix4x4f projection;
             MathLib::Matrix4x4f viewProjection;
-            std::array<std::array<float, 4>, static_cast<size_t>(Core::Frustum::FrustumPlane::Count)> planes;
         } m_viewBuffer;
 
         Ti::Core::Camera m_camera;

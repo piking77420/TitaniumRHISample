@@ -48,7 +48,8 @@ namespace Ti::Common
         TiRHI::GraphicPipeline compilePsoVertexFrag(std::string_view shaderName,
                                                     std::wstring_view vertexModuleOutPutName,
                                                     std::wstring_view pixelModuleOutPutName,
-                                                    const std::vector<std::wstring>& defines = {});
+                                                    const std::vector<std::wstring>& defines = {},
+                                                    const wchar_t* vertexProfile = nullptr);
     };
 
 } // Ti::Common

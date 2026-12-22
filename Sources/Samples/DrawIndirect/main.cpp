@@ -13,6 +13,7 @@
 #include <string_view>
 #include <span>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 #include <ImGuiIntegration/ImGuiIntegration.hpp>
@@ -45,42 +46,31 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    using BoundsVertex = std::array<float, 3>;
-
-    constexpr std::array<BoundsVertex, 8> BoxVertices{{
-        {-1.0f, -1.0f, -1.0f},
-        {1.0f, -1.0f, -1.0f},
-        {-1.0f, 1.0f, -1.0f},
-        {1.0f, 1.0f, -1.0f},
-        {-1.0f, -1.0f, 1.0f},
-        {1.0f, -1.0f, 1.0f},
-        {-1.0f, 1.0f, 1.0f},
-        {1.0f, 1.0f, 1.0f},
-    }};
-
-    constexpr std::array<uint16_t, 24> BoxIndices{
-        0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7,
-    };
-
-    struct alignas(16) PushConstantBound
-    {
-        MathLib::Matrix4x4f model = MathLib::Matrix4x4f{};
-        std::array<float, 3> color;
-        uint32_t meshNodeIndex;
-    };
-
     struct VisibleNode
     {
         uint32_t nodeIndex;
-        uint32_t matrixIndex;
+        uint32_t instanceIndex;
     };
 
+    // Matches DrawInstance in mesh.hlsl. Geometry offsets are in elements.
     struct DrawInstance
     {
+        uint32_t modelIndex;
+        uint32_t meshNodeIndex;
         uint32_t textureIndex;
+        uint32_t firstMeshSection;
+        uint32_t firstIndex;
+        int32_t baseVertex;
     };
+    static_assert(sizeof(DrawInstance) == 24);
 
-    constexpr uint32_t MaxTextures = 64;
+    TiRHI::BufferRange wholeElements(TiRHI::Buffer& buffer)
+    {
+        // Geometry arenas can end with fewer bytes than one full structure.
+        const auto size = buffer.getSize();
+        return {.range = size - size % buffer.getStructureStride()};
+    }
+
     static constexpr uint64_t MaxIndirectDrawCount = 4096;
 }
 
@@ -104,48 +94,46 @@ public:
         , m_depthTexture(getDevice())
         , m_renderTargets(getDevice())
         , m_renderPassDescriptor(getDevice())
-        , m_meshBoundsVertexBuffer(getDevice())
-        , m_meshBoundsIndexBuffer(getDevice())
+        , m_meshDraw(getDevice())
         , m_drawCloneFrustum(getDevice())
-        , m_matrixBuffer(getDevice())
+        , m_models(getDevice())
         , m_drawSet(getDevice())
         , m_instanceBuffer(getDevice())
         , m_indirectCpuBuffer(getDevice())
+        , m_gpuDrivenCulling(getDevice())
     {
-
+        // for now this is usless but one day it will be implemented
+        // but need to have an double buffer class implemented first
         std::scoped_lock _(getRhiThread().lock());
         {
             pushRhiCommand(
                 [this]([[maybe_unsed]] Ti::Rendering::RhiThread& thread)
                 {
                     using Matrix = MathLib::Matrix4x4f;
-                    using ReadOnlyBuffer = TiRHI::DescriptorSet::ReadOnlyBuffer;
-                    m_worldMatrices.reserve(MaxIndirectDrawCount);
-                    if (!m_matrixBuffer.setName("Visible world matrices")
-                             .setSize(MaxIndirectDrawCount * sizeof(Matrix))
+                    m_instances.reserve(MaxIndirectDrawCount);
+                    if (!m_models.setName("Mesh models")
+                             .setSize(m_transforms.size() * sizeof(Matrix))
                              .setStructureStride(sizeof(Matrix))
                              .setUsage(TiRHI::BufferUsage::Structured | TiRHI::BufferUsage::CopyDestination)
                              .setMemory(TiRHI::BufferMemory::DeviceLocal)
                              .setFrameMode(TiRHI::BufferFrameMode::PerFrame)
                              .build())
-                        TI_LOG_FATAL(Rendering, "Failed to build world matrix buffer");
+                    {
+                        TI_LOG_FATAL(Rendering, "Failed to build model matrix buffer");
+                    }
 
-                    if (!m_instanceBuffer.setName("Indirect instances")
+                    if (!m_instanceBuffer.setName("Draw instances")
                              .setSize(MaxIndirectDrawCount * sizeof(DrawInstance))
                              .setStructureStride(sizeof(DrawInstance))
                              .setUsage(TiRHI::BufferUsage::Structured | TiRHI::BufferUsage::CopyDestination)
                              .setMemory(TiRHI::BufferMemory::DeviceLocal)
                              .setFrameMode(TiRHI::BufferFrameMode::PerFrame)
                              .build())
-                        TI_LOG_FATAL(Rendering, "Failed to build indirect instance buffer");
+                    {
+                        TI_LOG_FATAL(Rendering, "Failed to build draw instance buffer");
+                    }
 
-                    if (!m_drawSet.setName("Draw data")
-                             .declare<ReadOnlyBuffer>(TiRHI::ShaderStageFlags::Vertex, 0)
-                             .declare<ReadOnlyBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
-                             .build())
-                        TI_LOG_FATAL(Rendering, "Failed to build draw data descriptor set");
-                    m_drawSet.write<ReadOnlyBuffer>(0, ReadOnlyBuffer::ValueType{{&m_matrixBuffer, {}}})
-                        .write<ReadOnlyBuffer>(1, ReadOnlyBuffer::ValueType{{&m_instanceBuffer, {}}});
+                    setupDrawSet(m_drawSet);
 
                     if (!m_indirectCpuBuffer.setName("IndirectCpuBuffer")
                              .setSize(MaxIndirectDrawCount * sizeof(TiRHI::DrawIndexedIndirectCommand))
@@ -159,10 +147,10 @@ public:
 
                     setupSceneRenderPass();
                     setupDrawCloneFrustum();
-                    setupMeshBoundsBuffers();
+                    m_meshDraw.setupBounds(*this);
                 });
         }
-
+        // LOAD async meshes
         m_meshsToLoad[static_cast<size_t>(MeshExemple::Sponza)] =
             loadAsyncStaticMesh(fs::path(TITANIUM_RESOURCE_DIR) / "Model/Sponza/glTF/Sponza.gltf");
         m_meshsToLoad[static_cast<size_t>(MeshExemple::StandfordDragon)] =
@@ -202,27 +190,168 @@ protected:
 
     TiRHI::RenderPassDescriptor m_renderPassDescriptor;
 
-    std::optional<TiRHI::GraphicPipeline> m_meshPipeline;
+    struct MeshDrawResources
+    {
+        explicit MeshDrawResources(TiRHI::Device& device)
+            : boundsVertices(device)
+            , boundsIndices(device)
+        {
+        }
 
-    std::optional<TiRHI::GraphicPipeline> m_meshPipelineIndirect;
+        std::optional<TiRHI::GraphicPipeline> directPipeline;
 
-    std::optional<TiRHI::GraphicPipeline> m_meshBoundsPipeline;
+        std::optional<TiRHI::GraphicPipeline> indirectPipeline;
 
-    TiRHI::Buffer m_meshBoundsVertexBuffer;
+        std::optional<TiRHI::GraphicPipeline> boundsPipeline;
 
-    TiRHI::Buffer m_meshBoundsIndexBuffer;
+        TiRHI::Buffer boundsVertices;
 
-    bool m_showMeshBounds = false;
+        TiRHI::Buffer boundsIndices;
 
-    std::array<float, 3> m_meshBoundsColor{1.0f, 0.8f, 0.1f};
+        bool showBounds = false;
+
+        std::array<float, 3> boundsColor{1.0f, 0.8f, 0.1f};
+
+        void drawBoundsControls()
+        {
+            ImGui::Checkbox("Show mesh AABBs", &showBounds);
+            ImGui::ColorEdit3("AABB color", boundsColor.data());
+        }
+
+        void setupBounds(DrawIndirect& sample)
+        {
+            if (!boundsVertices.setName("Mesh AABB Vertex Buffer")
+                     .setSize(std::span(BoxVertices).size_bytes())
+                     .setMemory(TiRHI::BufferMemory::DeviceLocal)
+                     .setFrameMode(TiRHI::BufferFrameMode::Single)
+                     .setUsage(TiRHI::BufferUsage::Vertex | TiRHI::BufferUsage::CopyDestination)
+                     .build() ||
+                !boundsIndices.setName("Mesh AABB Index Buffer")
+                     .setSize(std::span(BoxIndices).size_bytes())
+                     .setMemory(TiRHI::BufferMemory::DeviceLocal)
+                     .setFrameMode(TiRHI::BufferFrameMode::Single)
+                     .setUsage(TiRHI::BufferUsage::Index | TiRHI::BufferUsage::CopyDestination)
+                     .build())
+            {
+                TI_LOG_FATAL(Rendering, "Failed to build mesh AABB geometry buffers");
+            }
+
+            sample.pushRhiOnRecordCommand(
+                [this](TiRHI::Device&, TiRHI::CommandList& cmd)
+                {
+                    cmd.transitionResource(boundsVertices, TiRHI::ResourceState::CopyDestination);
+                    cmd.uploadBuffer(boundsVertices, 0, std::as_bytes(std::span(BoxVertices)));
+                    cmd.transitionResource(boundsVertices, TiRHI::ResourceState::VertexBuffer);
+
+                    cmd.transitionResource(boundsIndices, TiRHI::ResourceState::CopyDestination);
+                    cmd.uploadBuffer(boundsIndices, 0, std::as_bytes(std::span(BoxIndices)));
+                    cmd.transitionResource(boundsIndices, TiRHI::ResourceState::IndexBuffer);
+                });
+        }
+
+        void drawBounds(DrawIndirect& sample, TiRHI::CommandList& cmd)
+        {
+            if (!showBounds)
+                return;
+
+            TiRHI::DebugScope _(cmd, "Draw Mesh AABBs");
+            if (!boundsPipeline)
+            {
+                boundsPipeline.emplace(
+                    sample.compilePsoVertexFrag("Shaders/DrawIndirectExemple/DrawInstancedDrawDebug.hlsl"sv,
+                                                L"drawMeshBounds.vert.spriv", L"drawMeshBounds.pixel.spriv"));
+
+                auto& pipeline = *boundsPipeline;
+                pipeline.setName("Mesh AABB Pipeline")
+                    .setDescriptorSetLayoutEntries(std::array{sample.m_viewSet.asEntry(0)})
+                    .setVertexBindingDescription(
+                        std::array{TiRHI::VertexBindingDescription{.binding = 0,
+                                                                   .stride = sizeof(BoundsVertex),
+                                                                   .vertexInputRate = TiRHI::VertexInputRate::Vertex}})
+                    .setVertexInputAttributeDescription(std::array{TiRHI::VertexInputAttributeDescription{
+                        .binding = 0, .location = 0, .format = TiRHI::Format::R32G32B32Float, .offset = 0}})
+                    .setPushConstant(
+                        TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex | TiRHI::ShaderStageFlags::Pixel,
+                                            .size = sizeof(PushConstantBound)})
+                    .setPrimitiveTopology(TiRHI::PrimitiveTopology::LineList)
+                    .setDepthTest(false);
+
+                if (sample.m_isUsingDynamicRendering)
+                    pipeline.setRenderTarget(&sample.m_renderTargets);
+                else
+                    pipeline.setRenderPassDescritptor(&sample.m_renderPassDescriptor);
+
+                if (!pipeline.build())
+                {
+                    TI_LOG_FATAL(Core, "Failed to build pipeline {}", pipeline.getName());
+                }
+            }
+
+            PushConstantBound pushConstant{};
+
+            cmd.bindPipeline(*boundsPipeline);
+            cmd.bindDescriptorSet(sample.m_viewSet, 0);
+            cmd.bindVertexBuffer(0, 0, boundsVertices);
+            cmd.bindIndexBuffer(boundsIndices, 0, TiRHI::IndexType::UInt16);
+
+            pushConstant.color = boundsColor;
+            for (size_t i = 0; i < sample.m_meshes.size(); ++i)
+            {
+                auto mesh = sample.m_meshes[i].lock();
+                if (!mesh)
+                    continue;
+                const auto renderMesh = mesh->getStaticMesh();
+                if (!renderMesh || !renderMesh->getGeometryPage().isValid())
+                    continue;
+
+                const auto& nodes = mesh->getNodes();
+                const auto& sections = mesh->getSections();
+                for (uint32_t j = 0; j < nodes.size(); ++j)
+                {
+                    const auto& node = nodes[j];
+                    const auto bounds = Ti::Core::Bound::AxisAlignedBoundingBox::transform(
+                        sections[node.meshSectionIndex].aabb, sample.m_transforms[i].model * node.modelMatrixL);
+                    pushConstant.model = MathLib::trs(bounds.getCenter().xyz(), MathLib::Quaternionf::identity(),
+                                                      bounds.getExtent().xyz());
+                    pushConstant.meshNodeIndex =
+                        j; // we used j because descriptor set of static mesh offset by there page alloc
+                    cmd.pushConstant(&pushConstant, sizeof(pushConstant));
+                    cmd.drawIndexed(static_cast<uint32_t>(BoxIndices.size()), 1, 0, 0, 0);
+                }
+            }
+        }
+
+    private:
+        using BoundsVertex = std::array<float, 3>;
+
+        static constexpr std::array<BoundsVertex, 8> BoxVertices{{
+            {-1.0f, -1.0f, -1.0f},
+            {1.0f, -1.0f, -1.0f},
+            {-1.0f, 1.0f, -1.0f},
+            {1.0f, 1.0f, -1.0f},
+            {-1.0f, -1.0f, 1.0f},
+            {1.0f, -1.0f, 1.0f},
+            {-1.0f, 1.0f, 1.0f},
+            {1.0f, 1.0f, 1.0f},
+        }};
+
+        static constexpr std::array<uint16_t, 24> BoxIndices{
+            0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7,
+        };
+
+        struct alignas(16) PushConstantBound
+        {
+            MathLib::Matrix4x4f model = MathLib::Matrix4x4f{};
+            std::array<float, 3> color;
+            uint32_t meshNodeIndex;
+        };
+    } m_meshDraw;
 
     TiRHI::GraphicPipeline m_drawCloneFrustum;
 
-    TiRHI::Buffer m_matrixBuffer;
+    TiRHI::Buffer m_models;
 
     TiRHI::DescriptorSet m_drawSet;
-
-    std::vector<MathLib::Matrix4x4f> m_worldMatrices;
 
     TiRHI::Buffer m_instanceBuffer;
 
@@ -272,6 +401,169 @@ protected:
 
     std::vector<TiRHI::Texture*> m_textures;
 
+    struct CullParameters
+    {
+        std::array<Ti::Core::Math::Plane, 6> planes;
+        uint32_t instanceCount;
+    };
+
+    struct GpuDrivenCulling
+    {
+        TiRHI::Buffer visibleInstanceIndices;
+        TiRHI::Buffer drawCount;
+        TiRHI::Buffer commands;
+
+        TiRHI::DescriptorSet inputs;
+        TiRHI::DescriptorSet geometry;
+        TiRHI::DescriptorSet outputs;
+        TiRHI::DescriptorSet drawSet;
+
+        std::optional<TiRHI::ComputePipeline> pipeline;
+        std::optional<TiRHI::GraphicPipeline> graphics;
+
+        explicit GpuDrivenCulling(TiRHI::Device& device)
+            : visibleInstanceIndices(device)
+            , drawCount(device)
+            , commands(device)
+            , inputs(device)
+            , geometry(device)
+            , outputs(device)
+            , drawSet(device)
+        {
+        }
+    } m_gpuDrivenCulling;
+
+    void setupDrawSet(TiRHI::DescriptorSet& set, TiRHI::Buffer* visibleIndices = nullptr)
+    {
+        using Read = TiRHI::DescriptorSet::ReadOnlyBuffer;
+        constexpr auto vertex = TiRHI::ShaderStageFlags::Vertex;
+        set.setName(visibleIndices ? "GPU draw data" : "CPU draw data")
+            .declare<Read>(vertex, 0)
+            .declare<Read>(vertex, 1)
+            .declare<Read>(vertex, 2);
+        if (visibleIndices)
+            set.declare<Read>(vertex, 3);
+        if (!set.build())
+            TI_LOG_FATAL(Rendering, "Failed to build draw data descriptor set");
+
+        auto& nodes = getGeometryManager().getMeshNodeBuffer();
+        // TODO THIS IS HORRIBLE SENTAX
+        // Find another way of writtin
+        set.write<Read>(0, {{&m_models, {}}})
+            .write<Read>(1, {{&m_instanceBuffer, {}}})
+            .write<Read>(2, {{&nodes, wholeElements(nodes)}});
+        if (visibleIndices)
+            set.write<Read>(3, {{visibleIndices, {}}});
+    }
+
+    void setupGpuCulling()
+    {
+        auto& gpu = m_gpuDrivenCulling;
+        using Usage = TiRHI::BufferUsage;
+        using Read = TiRHI::DescriptorSet::ReadOnlyBuffer;
+        using Write = TiRHI::DescriptorSet::UnorderedAccessBuffer;
+        constexpr auto compute = TiRHI::ShaderStageFlags::Compute;
+        const auto buildBuffer =
+            [](TiRHI::Buffer& buffer, const char* name, uint32_t stride, uint64_t count, Usage usage)
+        {
+            if (!buffer.setName(name)
+                     .setSize(count * stride)
+                     .setStructureStride(stride)
+                     .setUsage(Usage::Structured | usage)
+                     .setMemory(TiRHI::BufferMemory::DeviceLocal)
+                     .setFrameMode(TiRHI::BufferFrameMode::PerFrame)
+                     .build())
+            {
+
+                TI_LOG_FATAL(Rendering, "Failed to build {}", name);
+            }
+        };
+        buildBuffer(gpu.visibleInstanceIndices, "Visible instances", sizeof(uint32_t), MaxIndirectDrawCount,
+                    Usage::UnorderedAccess);
+        buildBuffer(gpu.drawCount, "Visible draw count", sizeof(uint32_t), 1,
+                    Usage::UnorderedAccess | Usage::CopyDestination | Usage::Indirect);
+        buildBuffer(gpu.commands, "GPU draw commands", sizeof(TiRHI::DrawIndexedIndirectCommand), MaxIndirectDrawCount,
+                    Usage::UnorderedAccess | Usage::Indirect);
+
+        // Declare Culling Passe Layout
+        if (!gpu.inputs.setName("Cull inputs").declare<Read>(compute, 0).declare<Read>(compute, 1).build() ||
+            !gpu.geometry.setName("Cull geometry").declare<Read>(compute, 0).declare<Read>(compute, 1).build() ||
+            !gpu.outputs.setName("Cull outputs")
+                 .declare<Write>(compute, 0)
+                 .declare<Write>(compute, 1)
+                 .declare<Write>(compute, 2)
+                 .build())
+        {
+            TI_LOG_FATAL(Rendering, "Failed to build GPU culling descriptor sets");
+        }
+
+        gpu.inputs.write<Read>(0, {{&m_models, {}}}).write<Read>(1, {{&m_instanceBuffer, {}}});
+        auto& sections = getGeometryManager().getMeshSectionBuffer();
+        auto& nodes = getGeometryManager().getMeshNodeBuffer();
+
+        // Global Meshes Data for culling
+        gpu.geometry.write<Read>(0, {{&sections, wholeElements(sections)}})
+            .write<Read>(1, {{&nodes, wholeElements(nodes)}});
+
+        // Write output
+        gpu.outputs.write<Write>(0, {{&gpu.visibleInstanceIndices, {}}})
+            .write<Write>(1, {{&gpu.drawCount, {}}})
+            .write<Write>(2, {{&gpu.commands, {}}});
+        setupDrawSet(gpu.drawSet, &gpu.visibleInstanceIndices);
+
+        const std::array entries{Compiler::ShaderEntryPoint{.stage = Compiler::ShaderStage::Compute,
+                                                            .entryPoint = L"CSMain"sv,
+                                                            .outPutModuleName = L"CullInstance.comp.spriv"sv}};
+        auto& pipeline = gpu.pipeline.emplace(getDevice());
+        std::vector compiledShader =
+            compileShader((fs::path(TITANIUM_RESOURCE_DIR) / "Shaders/DrawIndirectExemple/CullInstance.hlsl")
+                              .generic_string()
+                              .c_str(),
+                          entries);
+        for (auto& module : compiledShader)
+            pipeline.addModule(module.stage, std::move(module.data), std::move(module.entryPoint));
+
+        if (!pipeline.setName("Cull mesh sections")
+                 .setDescriptorSetLayoutEntries(
+                     std::array{gpu.inputs.asEntry(0), gpu.geometry.asEntry(1), gpu.outputs.asEntry(2)})
+                 .setPushConstant(TiRHI::PushConstant{.flag = compute, .size = sizeof(CullParameters)})
+                 .build())
+        {
+            TI_LOG_FATAL(Rendering, "Failed to build GPU culling pipeline");
+        }
+    }
+
+    void recordGpuCulling(TiRHI::CommandList& cmd)
+    {
+        TiRHI::DebugScope scope(cmd, "Cull mesh sections", std::array{1.0f, 0.0f, 1.0f, 1.0f});
+        auto& gpu = m_gpuDrivenCulling;
+        if (!gpu.pipeline)
+            setupGpuCulling();
+
+        static constexpr uint32_t LocalSize = 64;
+
+        TiRHI::TimeStampScope stamp(cmd, "Culling Instance");
+        using State = TiRHI::ResourceState;
+        constexpr std::array<uint32_t, 1> zero{0};
+        cmd.transitionResource(gpu.drawCount, State::CopyDestination);
+        cmd.uploadBuffer(gpu.drawCount, 0, std::as_bytes(std::span(zero)));
+        cmd.transitionResource(gpu.drawCount, State::UnorderedAccess);
+        cmd.transitionResource(gpu.commands, State::UnorderedAccess);
+        cmd.transitionResource(gpu.visibleInstanceIndices, State::UnorderedAccess);
+
+        CullParameters params{m_cloneCamera.frustumW.getPlanes(), static_cast<uint32_t>(m_instances.size())};
+        cmd.bindPipeline(*gpu.pipeline);
+        cmd.bindDescriptorSet(gpu.inputs, 0);
+        cmd.bindDescriptorSet(gpu.geometry, 1);
+        cmd.bindDescriptorSet(gpu.outputs, 2);
+        cmd.pushConstant(&params, sizeof(params));
+        cmd.dispatch((params.instanceCount + LocalSize - 1) / LocalSize);
+
+        cmd.transitionResource(gpu.commands, State::IndirectArgument);
+        cmd.transitionResource(gpu.drawCount, State::IndirectArgument);
+        cmd.transitionResource(gpu.visibleInstanceIndices, State::ShaderResource);
+    }
+
     void onResizeWindow() final
     {
         CameraExemple::onResizeWindow();
@@ -311,9 +603,8 @@ protected:
 
     void drawRenderingControls()
     {
-        const auto features = getRhiThread().getDevice().getFeaturesEnable();
-        const bool isSupported = std::ranges::find(features, TiRHI::AdapterFeatures::DrawIndirect) != features.end();
-        if (isSupported)
+        if (getDevice().isUsing(TiRHI::AdapterFeatures::DrawIndirect) &&
+            getDevice().isUsing(TiRHI::AdapterFeatures::BindlessSet))
         {
             constexpr const char* drawMethods[] = {"CPU", "CPU Indirect", "GPU Indirect"};
             int currentMethod = static_cast<int>(m_drawDriveMethod);
@@ -322,14 +613,11 @@ protected:
             {
                 m_drawDriveMethod = static_cast<DrawDriveMethod>(currentMethod);
             }
-            if (m_drawDriveMethod == DrawDriveMethod::GpuIndirect)
-            {
-                ImGui::TextDisabled("GPU indirect mode currently draws debug geometry only.");
-            }
         }
         else
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "Draw Indirect is not supported.");
+            ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f),
+                               "Indirect drawing requires DrawIndirect and BindlessSet.");
         }
 
         for (auto& pendingLoad : m_meshsToLoad)
@@ -349,8 +637,7 @@ protected:
 
         if (ImGui::BeginTabItem("Mesh Bounds"))
         {
-            ImGui::Checkbox("Show mesh AABBs", &m_showMeshBounds);
-            ImGui::ColorEdit3("AABB color", m_meshBoundsColor.data());
+            m_meshDraw.drawBoundsControls();
             ImGui::EndTabItem();
         }
 
@@ -428,21 +715,7 @@ protected:
 
     void onRender()
     {
-        // CameraExemple::onRender();
-        if (std::byte* ptr = m_viewConstantBuffer.beginDynamicUpdate())
-        {
-            ViewBuffer* viewBuffer = reinterpret_cast<ViewBuffer*>(ptr);
-            viewBuffer->projection = m_camera.getProjection();
-            viewBuffer->view = m_camera.getView();
-            viewBuffer->viewProjection = m_camera.getViewProjection();
-
-            float* furstumPlanePtr = &viewBuffer->planes[0][0];
-            const float* furstumPlanePtrCpu = reinterpret_cast<const float*>(&m_cloneCamera.frustumW.getPlanes()[0]);
-
-            std::memcpy(furstumPlanePtr, furstumPlanePtrCpu, sizeof(Ti::Core::Math::Plane) * 6);
-
-            m_viewConstantBuffer.endDynamicUpdate();
-        }
+        CameraExemple::onRender();
     }
 
     TiRHI::GraphicPipeline& createOrGetPipeline(std::optional<TiRHI::GraphicPipeline>& pipeline, std::string_view name,
@@ -452,8 +725,8 @@ protected:
     {
         if (pipeline.has_value())
             return *pipeline;
-        pipeline.emplace(compilePsoVertexFrag("Shaders/DrawIndirectExemple.hlsl"sv, L"baseColor.vert.spriv",
-                                              L"baseColor.pixel.spriv", define));
+        pipeline.emplace(compilePsoVertexFrag("Shaders/DrawIndirectExemple/DrawIndirectExemple.hlsl"sv,
+                                              L"baseColor.vert.spriv", L"baseColor.pixel.spriv", define));
 
         pipeline->setName(std::string(name))
             .setDescriptorSetLayoutEntries(std::array{m_viewSet.asEntry(0), set.asEntry(1), set2.asEntry(2)})
@@ -488,134 +761,53 @@ protected:
         cmd.draw(24, 1, 0, 0);
     }
 
-    void setupMeshBoundsBuffers()
-    {
-        if (!m_meshBoundsVertexBuffer.setName("Mesh AABB Vertex Buffer")
-                 .setSize(std::span(BoxVertices).size_bytes())
-                 .setMemory(TiRHI::BufferMemory::DeviceLocal)
-                 .setFrameMode(TiRHI::BufferFrameMode::Single)
-                 .setUsage(TiRHI::BufferUsage::Vertex | TiRHI::BufferUsage::CopyDestination)
-                 .build() ||
-            !m_meshBoundsIndexBuffer.setName("Mesh AABB Index Buffer")
-                 .setSize(std::span(BoxIndices).size_bytes())
-                 .setMemory(TiRHI::BufferMemory::DeviceLocal)
-                 .setFrameMode(TiRHI::BufferFrameMode::Single)
-                 .setUsage(TiRHI::BufferUsage::Index | TiRHI::BufferUsage::CopyDestination)
-                 .build())
-        {
-            TI_LOG_FATAL(Rendering, "Failed to build mesh AABB geometry buffers");
-        }
-
-        pushRhiOnRecordCommand(
-            [this](TiRHI::Device&, TiRHI::CommandList& cmd)
-            {
-                cmd.transitionResource(m_meshBoundsVertexBuffer, TiRHI::ResourceState::CopyDestination);
-                cmd.uploadBuffer(m_meshBoundsVertexBuffer, 0, std::as_bytes(std::span(BoxVertices)));
-                cmd.transitionResource(m_meshBoundsVertexBuffer, TiRHI::ResourceState::VertexBuffer);
-
-                cmd.transitionResource(m_meshBoundsIndexBuffer, TiRHI::ResourceState::CopyDestination);
-                cmd.uploadBuffer(m_meshBoundsIndexBuffer, 0, std::as_bytes(std::span(BoxIndices)));
-                cmd.transitionResource(m_meshBoundsIndexBuffer, TiRHI::ResourceState::IndexBuffer);
-            });
-    }
-
-    void drawMeshBounds(TiRHI::CommandList& cmd)
-    {
-        TiRHI::DebugScope _(cmd, "Draw Mesh AABBs");
-        if (!m_meshBoundsPipeline)
-        {
-            m_meshBoundsPipeline.emplace(compilePsoVertexFrag(
-                "Shaders/DrawInstancedDrawDebug.hlsl"sv, L"drawMeshBounds.vert.spriv", L"drawMeshBounds.pixel.spriv"));
-
-            auto& pipeline = *m_meshBoundsPipeline;
-            pipeline.setName("Mesh AABB Pipeline")
-                .setDescriptorSetLayoutEntries(std::array{m_viewSet.asEntry(0)})
-                .setVertexBindingDescription(std::array{TiRHI::VertexBindingDescription{
-                    .binding = 0, .stride = sizeof(BoundsVertex), .vertexInputRate = TiRHI::VertexInputRate::Vertex}})
-                .setVertexInputAttributeDescription(std::array{TiRHI::VertexInputAttributeDescription{
-                    .binding = 0, .location = 0, .format = TiRHI::Format::R32G32B32Float, .offset = 0}})
-                .setPushConstant(
-                    TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex | TiRHI::ShaderStageFlags::Pixel,
-                                        .size = sizeof(PushConstantBound)})
-                .setPrimitiveTopology(TiRHI::PrimitiveTopology::LineList)
-                .setDepthTest(false);
-
-            if (getDevice().isUsing(TiRHI::AdapterFeatures::DynamicRendering))
-                pipeline.setRenderTarget(&m_renderTargets);
-            else
-                pipeline.setRenderPassDescritptor(&m_renderPassDescriptor);
-
-            if (!pipeline.build())
-            {
-                TI_LOG_FATAL(Core, "Failed to build pipeline {}", pipeline.getName());
-            }
-        }
-
-        PushConstantBound pushConstant{};
-
-        cmd.bindPipeline(*m_meshBoundsPipeline);
-        cmd.bindDescriptorSet(m_viewSet, 0);
-        cmd.bindVertexBuffer(0, 0, m_meshBoundsVertexBuffer);
-        cmd.bindIndexBuffer(m_meshBoundsIndexBuffer, 0, TiRHI::IndexType::UInt16);
-
-        pushConstant.color = m_meshBoundsColor;
-        for (size_t i = 0; i < m_meshes.size(); ++i)
-        {
-            auto mesh = m_meshes[i].lock();
-            if (!mesh)
-                continue;
-            const auto renderMesh = mesh->getStaticMesh();
-            if (!renderMesh || !renderMesh->getGeometryPage().isValid())
-                continue;
-
-            const auto& nodes = mesh->getNodes();
-            const auto& sections = mesh->getSections();
-            for (uint32_t j = 0; j < nodes.size(); ++j)
-            {
-                const auto& node = nodes[j];
-                const auto bounds = Ti::Core::Bound::AxisAlignedBoundingBox::transform(
-                    sections[node.meshSectionIndex].aabb, m_transforms[i].model * node.modelMatrixL);
-                pushConstant.model =
-                    MathLib::trs(bounds.getCenter().xyz(), MathLib::Quaternionf::identity(), bounds.getExtent().xyz());
-                pushConstant.meshNodeIndex = j;
-                cmd.pushConstant(&pushConstant, sizeof(pushConstant));
-                cmd.drawIndexed(static_cast<uint32_t>(BoxIndices.size()), 1, 0, 0, 0);
-            }
-        }
-    }
-
-    void updateTextureSet(const std::vector<TiRHI::Texture*>& textures)
+    void updateTextureSet(std::vector<TiRHI::Texture*> textures)
     {
         if (textures == m_textures)
             return;
+
+        // A changed array length requires matching layouts in both indirect pipelines.
+        if (m_textures.size() != textures.size())
+        {
+            m_meshDraw.indirectPipeline.reset();
+            m_gpuDrivenCulling.graphics.reset();
+        }
+
         m_textures = textures;
         auto& set = m_textureSet.emplace(getDevice());
+        constexpr auto pixel = TiRHI::ShaderStageFlags::Pixel;
         if (!set.setName("Indirect materials")
-                 .declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0, MaxTextures)
-                 .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 1)
+                 .setType(TiRHI::DescriptorSetType::Bindless)
+                 .declare<TiRHI::DescriptorSet::SampledImage>(pixel, 0, static_cast<uint32_t>(textures.size()))
+                 .declare<TiRHI::DescriptorSet::SamplerBinding>(pixel, 1)
                  .build())
             TI_LOG_FATAL(Rendering, "Failed to build indirect material set");
-        auto images = textures;
-        images.resize(MaxTextures, &m_misingTexture);
-        set.write<TiRHI::DescriptorSet::SampledImage>(0, std::move(images))
+        set.write<TiRHI::DescriptorSet::SampledImage>(0, std::move(textures))
             .write<TiRHI::DescriptorSet::SamplerBinding>(1, {&m_samplerNearestRepeat->getRhiSampler()});
     }
 
-    void drawCpuIndirect(TiRHI::CommandList& cmd)
+    void drawIndirect(TiRHI::CommandList& cmd)
     {
-        if (m_indirectCommands.empty())
+        if (m_instances.empty())
             return;
-
-        if (!m_meshPipelineIndirect)
+        const bool gpu = m_drawDriveMethod == DrawDriveMethod::GpuIndirect;
+        auto& culling = m_gpuDrivenCulling;
+        auto& drawSet = gpu ? culling.drawSet : m_drawSet;
+        auto& graphics = gpu ? culling.graphics : m_meshDraw.indirectPipeline;
+        if (!graphics)
         {
             using Mesh = Ti::Rendering::StaticMesh;
-
-            auto& pipeline = m_meshPipelineIndirect.emplace(compilePsoVertexFrag(
-                "Shaders/DrawIndirectExemple.hlsl"sv, L"indirect.vert.spriv", L"indirect.pixel.spriv",
-                {L"DRAW_INDIRECT_EXAMPLE_BINDLESS=1", std::format(L"MAX_TEXTURES={}", MaxTextures)}));
-            pipeline.setName("CPU indirect")
+            std::vector<std::wstring> defines{L"DRAW_INDIRECT_EXAMPLE_BINDLESS=1"};
+            if (gpu)
+                defines.emplace_back(L"GPU_CULLING=1");
+            constexpr auto vertexProfile = L"vs_6_8";
+            auto& pipeline = graphics.emplace(compilePsoVertexFrag(
+                "Shaders/DrawIndirectExemple/DrawIndirectExemple.hlsl"sv,
+                gpu ? L"gpuIndirect.vert.spriv" : L"indirect.vert.spriv",
+                gpu ? L"gpuIndirect.pixel.spriv" : L"indirect.pixel.spriv", defines, vertexProfile));
+            pipeline.setName(gpu ? "GPU indirect" : "CPU indirect")
                 .setDescriptorSetLayoutEntries(
-                    std::array{m_viewSet.asEntry(0), m_textureSet->asEntry(1), m_drawSet.asEntry(2)})
+                    std::array{m_viewSet.asEntry(0), m_textureSet->asEntry(1), drawSet.asEntry(2)})
                 .setVertexBindingDescription(Mesh::getVertexBindingDescription())
                 .setVertexInputAttributeDescription(Mesh::getVertexInputAttributeDescription())
                 .setDepthTest(true)
@@ -625,29 +817,39 @@ protected:
             else
                 pipeline.setRenderPassDescritptor(&m_renderPassDescriptor);
             if (!pipeline.build())
-                TI_LOG_FATAL(Rendering, "Failed to build CPU indirect pipeline");
+                TI_LOG_FATAL(Rendering, "Failed to build indirect pipeline");
         }
-        cmd.bindPipeline(*m_meshPipelineIndirect);
+        cmd.bindPipeline(*graphics);
         cmd.bindDescriptorSet(m_viewSet, 0);
         cmd.bindDescriptorSet(*m_textureSet, 1);
-        cmd.bindDescriptorSet(m_drawSet, 2);
+        cmd.bindDescriptorSet(drawSet, 2);
         cmd.bindVertexBuffer(0, 0, getGeometryManager().getVertexBuffer());
         cmd.bindIndexBuffer(getGeometryManager().getIndexBuffer(), 0, TiRHI::IndexType::UInt32);
-        cmd.drawIndexedIndirect(m_indirectCpuBuffer, 0, static_cast<uint32_t>(m_indirectCommands.size()));
+        if (gpu)
+            cmd.drawIndexedIndirectCount(culling.commands, 0, culling.drawCount, 0,
+                                         static_cast<uint32_t>(m_instances.size()));
+        else
+            cmd.drawIndexedIndirect(m_indirectCpuBuffer, 0, static_cast<uint32_t>(m_indirectCommands.size()));
     }
 
-    void prepareCpuDraws(TiRHI::CommandList& cmd)
+    void prepareDraws(TiRHI::CommandList& cmd)
     {
-        const bool indirect = m_drawDriveMethod == DrawDriveMethod::CpuIndirect;
+        const bool indirect = m_drawDriveMethod != DrawDriveMethod::Cpu;
+        const bool gpu = m_drawDriveMethod == DrawDriveMethod::GpuIndirect;
         m_indirectCommands.clear();
         m_instances.clear();
-        m_worldMatrices.clear();
+        std::array<MathLib::Matrix4x4f, static_cast<size_t>(MeshExemple::Count)> models;
+        for (size_t i = 0; i < models.size(); ++i)
+            models[i] = m_transforms[i].model;
+
         std::vector<TiRHI::Texture*> textures;
+        std::unordered_map<TiRHI::Texture*, uint32_t> textureSlots;
+        constexpr uint32_t missingIndex = 0;
         if (indirect)
         {
             m_indirectCommands.reserve(MaxIndirectDrawCount);
-            m_instances.reserve(MaxIndirectDrawCount);
             textures.push_back(&m_misingTexture);
+            textureSlots.emplace(&m_misingTexture, missingIndex);
         }
 
         for (size_t i = 0; i < m_meshes.size(); ++i)
@@ -670,62 +872,71 @@ protected:
                     auto baseColor = material ? material->getBaseColor().lock() : nullptr;
                     auto texture = baseColor ? baseColor->getTexture() : nullptr;
                     auto* image = texture ? &texture->getRhiTexture() : &m_misingTexture;
-                    auto index = std::ranges::find(textures, image) - textures.begin();
-                    if (index == textures.size() && textures.size() < MaxTextures)
+                    const auto [slot, inserted] =
+                        textureSlots.try_emplace(image, static_cast<uint32_t>(textures.size()));
+                    if (inserted)
                         textures.push_back(image);
-                    textureIndices.push_back(index < MaxTextures ? static_cast<uint32_t>(index) : 0);
+                    textureIndices.push_back(slot->second);
                 }
             }
             const auto& nodes = mesh->getNodes();
             const auto& sections = mesh->getSections();
             const auto& renderNodes = renderMesh->getMeshNodes();
             const auto renderSections = renderMesh->getMeshSection();
-            for (uint32_t j = 0; j < renderNodes.size(); ++j)
+            // In page offset and size are in bytes
+            const auto firstIndex = static_cast<uint32_t>(page.indexPage.offset / sizeof(uint32_t));
+            const int32_t baseVertex =
+                static_cast<int32_t>(page.vertexPage.offset / sizeof(Ti::Rendering::StaticMesh::Vertex));
+            const uint32_t firstNode =
+                static_cast<uint32_t>(page.meshNodesPage.offset / sizeof(Ti::Rendering::MeshNode));
+            const uint32_t firstSection =
+                static_cast<uint32_t>(page.meshSectionPage.offset / sizeof(Ti::Rendering::MeshSection));
+            for (uint32_t j = 0; j < renderNodes.size() && m_instances.size() < MaxIndirectDrawCount; ++j)
             {
-                if (m_worldMatrices.size() >= MaxIndirectDrawCount)
-                    break;
-                const auto sectionIndex = renderNodes[j].meshSectionIndex;
-                const auto world = m_transforms[i].model * nodes[j].modelMatrixL;
-                const auto bounds =
-                    Ti::Core::Bound::AxisAlignedBoundingBox::transform(sections[sectionIndex].aabb, world);
-                if (!m_cloneCamera.frustumW.inside(bounds.min, bounds.max))
-                    continue;
-
-                const auto matrixIndex = static_cast<uint32_t>(m_worldMatrices.size());
-                m_worldMatrices.push_back(world);
-                if (!indirect)
+                const auto& node = renderNodes[j];
+                if (!gpu)
                 {
-                    m_visibleNodes[i].push_back({j, matrixIndex});
-                    continue;
+                    const auto world = models[i] * nodes[j].modelMatrixL;
+                    const auto bounds =
+                        Ti::Core::Bound::AxisAlignedBoundingBox::transform(sections[node.meshSectionIndex].aabb, world);
+                    if (!m_cloneCamera.frustumW.inside(bounds.min, bounds.max))
+                        continue;
                 }
 
-                // Both geometry buffers are bound at zero for the entire batch.
-                const auto& section = renderSections[sectionIndex];
-                const auto firstIndex = static_cast<uint32_t>(page.indexPage.offset / sizeof(uint32_t));
-                const auto baseVertex =
-                    static_cast<int32_t>(page.vertexPage.offset / sizeof(Ti::Rendering::StaticMesh::Vertex));
-                const auto material = renderNodes[j].materialIndex;
-                // Append one command per visible matrix so DrawIndex is the matrix index.
-                const auto drawIndex = static_cast<uint32_t>(m_indirectCommands.size());
-                m_indirectCommands.push_back({section.indexCount, 1, firstIndex + section.firstIndex,
-                                              baseVertex + section.vertexOffset, drawIndex});
-                m_instances.push_back({material < textureIndices.size() ? textureIndices[material] : 0u});
+                const auto instanceIndex = static_cast<uint32_t>(m_instances.size());
+                const auto textureIndex =
+                    node.materialIndex < textureIndices.size() ? textureIndices[node.materialIndex] : missingIndex;
+                m_instances.push_back(
+                    {static_cast<uint32_t>(i), firstNode + j, textureIndex, firstSection, firstIndex, baseVertex});
+                if (!indirect)
+                    m_visibleNodes[i].push_back({j, instanceIndex});
+                else if (!gpu)
+                {
+                    const auto& section = renderSections[node.meshSectionIndex];
+                    m_indirectCommands.push_back({section.indexCount, 1, firstIndex + section.firstIndex,
+                                                  baseVertex + section.vertexOffset, instanceIndex});
+                }
             }
         }
 
-        if (m_worldMatrices.empty())
+        if (m_instances.empty())
             return;
 
-        cmd.transitionResource(m_matrixBuffer, TiRHI::ResourceState::CopyDestination);
-        cmd.uploadBuffer(m_matrixBuffer, 0, std::as_bytes(std::span(m_worldMatrices)));
-        cmd.transitionResource(m_matrixBuffer, TiRHI::ResourceState::ShaderResource);
+        if (indirect)
+            updateTextureSet(std::move(textures));
+
+        cmd.transitionResource(m_models, TiRHI::ResourceState::CopyDestination);
+        cmd.uploadBuffer(m_models, 0, std::as_bytes(std::span(models)));
+        cmd.transitionResource(m_models, TiRHI::ResourceState::ShaderResource);
+        cmd.transitionResource(m_instanceBuffer, TiRHI::ResourceState::CopyDestination);
+        cmd.uploadBuffer(m_instanceBuffer, 0, std::as_bytes(std::span(m_instances)));
+        cmd.transitionResource(m_instanceBuffer, TiRHI::ResourceState::ShaderResource);
+
+        if (gpu)
+            recordGpuCulling(cmd);
 
         if (!m_indirectCommands.empty())
         {
-            updateTextureSet(textures);
-            cmd.transitionResource(m_instanceBuffer, TiRHI::ResourceState::CopyDestination);
-            cmd.uploadBuffer(m_instanceBuffer, 0, std::as_bytes(std::span(m_instances)));
-            cmd.transitionResource(m_instanceBuffer, TiRHI::ResourceState::ShaderResource);
             cmd.transitionResource(m_indirectCpuBuffer, TiRHI::ResourceState::CopyDestination);
             cmd.uploadBuffer(m_indirectCpuBuffer, 0, std::as_bytes(std::span(m_indirectCommands)));
             cmd.transitionResource(m_indirectCpuBuffer, TiRHI::ResourceState::IndirectArgument);
@@ -750,7 +961,7 @@ protected:
         auto renderMaterial = material ? material->getRenderMaterial() : nullptr;
         auto& materialSet = renderMaterial ? renderMaterial->getDescriptorSet() : m_missingTextureSet;
         cmd.bindPipeline(createOrGetPipeline(
-            m_meshPipeline, "Mesh Pipeline", materialSet, m_drawSet,
+            m_meshDraw.directPipeline, "Mesh Pipeline", materialSet, m_drawSet,
             TiRHI::PushConstant{.flag = TiRHI::ShaderStageFlags::Vertex, .size = sizeof(uint32_t)}));
         cmd.bindDescriptorSet(m_viewSet, 0);
         cmd.bindVertexBuffer(0, geoPage.vertexPage.offset, getGeometryManager().getVertexBuffer());
@@ -763,7 +974,7 @@ protected:
             material = materials[node.materialIndex].lock();
             renderMaterial = material ? material->getRenderMaterial() : nullptr;
             cmd.bindDescriptorSet(renderMaterial ? renderMaterial->getDescriptorSet() : m_missingTextureSet, 1);
-            cmd.pushConstant(&visible.matrixIndex, sizeof(visible.matrixIndex));
+            cmd.pushConstant(&visible.instanceIndex, sizeof(visible.instanceIndex));
             const auto& section = sections[node.meshSectionIndex];
             cmd.drawIndexed(section.indexCount, 1, section.firstIndex, section.vertexOffset, 0);
         }
@@ -826,7 +1037,8 @@ protected:
                 switch (m_drawDriveMethod)
                 {
                 case DrawIndirect::DrawDriveMethod::CpuIndirect:
-                    drawCpuIndirect(cmd);
+                case DrawIndirect::DrawDriveMethod::GpuIndirect:
+                    drawIndirect(cmd);
                     break;
                 case DrawIndirect::DrawDriveMethod::Cpu:
                     for (size_t i = 0; i < static_cast<size_t>(MeshExemple::Count); i++)
@@ -837,14 +1049,12 @@ protected:
                         }
                     }
                     break;
-                case DrawIndirect::DrawDriveMethod::GpuIndirect:
-                    break;
+
                 default:
                     break;
                 }
 
-                if (m_showMeshBounds)
-                    drawMeshBounds(cmd);
+                m_meshDraw.drawBounds(*this, cmd);
 
                 if (useDynamicRendering)
                     cmd.endRendering();
@@ -857,15 +1067,14 @@ protected:
 
     void onRecord(TiRHI::CommandList& cmd, TiRHI::SwapChain& swapChain) final
     {
-        if (m_drawDriveMethod != DrawDriveMethod::GpuIndirect)
-            prepareCpuDraws(cmd);
+        prepareDraws(cmd);
         drawForward(cmd, swapChain);
     }
 
     void setupDrawCloneFrustum()
     {
-        m_drawCloneFrustum = TiRHI::GraphicPipeline(
-            compilePsoVertexFrag("Shaders/DrawFrustum.hlsl"sv, L"drawFrustum.vert.spriv", L"drawFrustum.pixel.spriv"));
+        m_drawCloneFrustum = TiRHI::GraphicPipeline(compilePsoVertexFrag(
+            "Shaders/DrawIndirectExemple/DrawFrustum.hlsl"sv, L"drawFrustum.vert.spriv", L"drawFrustum.pixel.spriv"));
 
         m_drawCloneFrustum.setName(std::string("Draw Frsutum"))
             .setDepthTest(true)

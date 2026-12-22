@@ -1,6 +1,10 @@
 
 #include "NDC.hlsl"
 
+#ifndef REVERSED_Z
+#define REVERSED_Z 0
+#endif
+
 struct PushConstants
 {
     float4x4 cloneClipToCurrentClip;
@@ -18,7 +22,7 @@ VSOutput VSMain(uint vertexID : SV_VertexID)
 {
     VSOutput output;
 
-    const float3 ndc = FrustumCorners[FrustumIndices[vertexID]];
+    const float3 ndc = getFrustumCorner(FrustumIndices[vertexID], REVERSED_Z != 0);
     output.position = mul(pushConstants.cloneClipToCurrentClip, float4(ndc, 1.0f));
 
     return output;

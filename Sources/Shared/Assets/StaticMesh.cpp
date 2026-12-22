@@ -35,11 +35,8 @@ namespace Ti::Assets
                 .boundsMax = {},
             });
 
-            std::memcpy(meshSection.boundsMin.data(), reinterpret_cast<const float*>(&assetMeshSection.aabb.min),
-                        sizeof(meshSection.boundsMin));
-
-            std::memcpy(meshSection.boundsMax.data(), reinterpret_cast<const float*>(&assetMeshSection.aabb.max),
-                        sizeof(meshSection.boundsMax));
+            std::memcpy(meshSection.boundsMin.data(), assetMeshSection.aabb.min.data(), sizeof(meshSection.boundsMin));
+            std::memcpy(meshSection.boundsMax.data(), assetMeshSection.aabb.max.data(), sizeof(meshSection.boundsMax));
         }
 
         std::vector<Rendering::MeshNode> renderMeshNodes;

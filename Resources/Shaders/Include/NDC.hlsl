@@ -1,10 +1,7 @@
 #ifndef NDC_INCLUDE_HLSL
 #define NDC_INCLUDE_HLSL
 
-// TODO Add Corners but revesed Z Buffer
-
-
-// Reversed-Z NDC (Vulkan / D3D12)
+// Standard Z (Vulkan / D3D12): near = 0, far = 1.
 static const float3 FrustumCorners[8] =
 {
     // Near plane
@@ -20,8 +17,7 @@ static const float3 FrustumCorners[8] =
     float3(-1,  1, 1)
 };
 
-
-// Reversed-Z NDC (Vulkan / D3D12)
+// Reversed Z (Vulkan / D3D12): near = 1, far = 0.
 static const float3 FrustumCornersReversed[8] =
 {
     // Near plane
@@ -36,6 +32,11 @@ static const float3 FrustumCornersReversed[8] =
     float3( 1,  1, 0),
     float3(-1,  1, 0)
 };
+
+float3 getFrustumCorner(uint index, bool reversedZ)
+{
+    return reversedZ ? FrustumCornersReversed[index] : FrustumCorners[index];
+}
 
 static const uint FrustumIndices[24] =
 {
