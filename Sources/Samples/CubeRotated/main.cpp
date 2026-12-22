@@ -5,6 +5,7 @@
 #include <fstream>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <numbers>
 #include <stdexcept>
 #include <format>
@@ -148,7 +149,10 @@ protected:
     void onResizeWindow() final
     {
         CameraExemple::onResizeWindow();
-        setupSceneRenderPass();
+
+        // Rebuild the attachments after the queued scene texture resize.
+        std::scoped_lock lock(getRhiThread().lock());
+        pushRhiCommand([this](Ti::Rendering::RhiThread&) { setupSceneRenderPass(); });
     }
 
     void onUpdate() final
@@ -286,11 +290,11 @@ protected:
 
     void setupPipeline()
     {
-        m_cubePipeline = std::move(compilePsoVertexFrag("cube.hlsl"sv, L"cube.vert.spriv", L"cube.pixel.spriv"));
+        m_cubePipeline = std::move(compilePsoVertexFrag("Shaders/cube.hlsl"sv, L"cube.vert.spriv", L"cube.pixel.spriv"));
 
         m_cubePipeline.setName("Cube Pipeline")
             .setDescriptorSetLayoutEntries(
-                std::array{TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_cubeSet.getBindingsLayout(), 0}})
+                std::array{m_cubeSet.asEntry(0)})
             .setVertexBindingDescription(m_vertexBindingDescription)
             .setVertexInputAttributeDescription(m_vertexInputAttributeDescription)
             .setRenderPassDescritptor(&m_renderPassDescriptor)
@@ -306,7 +310,8 @@ protected:
     void setupDescriptorSet()
     {
         const bool success =
-            m_cubeSet.declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+            m_cubeSet.declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0)
+                .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 2)
                 .declare<TiRHI::DescriptorSet::ConstantBuffer>(TiRHI::ShaderStageFlags::Vertex, 1)
                 .setName("Cube Set")
                 .build();
@@ -316,9 +321,8 @@ protected:
             TI_LOG_FATAL(Rendering, "Failed to build descriptor set");
         }
 
-        using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-        m_cubeSet.write<TiRHI::DescriptorSet::SampledTexture>(
-            0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
+        m_cubeSet.write<TiRHI::DescriptorSet::SampledImage>(0, {&m_misingTexture})
+            .write<TiRHI::DescriptorSet::SamplerBinding>(2, {&m_samplerNearestRepeat->getRhiSampler()});
         using ConstantBuffer = TiRHI::DescriptorSet::ConstantBuffer;
         m_cubeSet.write<ConstantBuffer>(1, ConstantBuffer::ValueType{{&m_viewConstantBuffer, {}}});
     }
@@ -326,8 +330,8 @@ protected:
     void setupBuffer()
     {
         bool success = m_vertexBuffer.setName("VertexBuffer")
-                           .setMemoryType(TiRHI::BufferMemoryType::Default)
-                           .setUpdateMode(TiRHI::BufferUpdateMode::Static)
+                           .setMemory(TiRHI::BufferMemory::DeviceLocal)
+                           .setFrameMode(TiRHI::BufferFrameMode::Single)
                            .setUsage(TiRHI::BufferUsage::Vertex | TiRHI::BufferUsage::CopyDestination)
                            .setSize(sizeof(vertices))
                            .build();
@@ -347,8 +351,8 @@ protected:
             });
 
         success = m_indexBuffer.setName("IndexBuffer")
-                      .setMemoryType(TiRHI::BufferMemoryType::Default)
-                      .setUpdateMode(TiRHI::BufferUpdateMode::Static)
+                      .setMemory(TiRHI::BufferMemory::DeviceLocal)
+                      .setFrameMode(TiRHI::BufferFrameMode::Single)
                       .setUsage(TiRHI::BufferUsage::Index | TiRHI::BufferUsage::CopyDestination)
                       .setSize(sizeof(indices))
                       .build();

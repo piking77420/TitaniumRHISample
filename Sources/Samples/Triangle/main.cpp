@@ -31,7 +31,7 @@ public:
         using namespace Ti::ShaderCompiler;
         namespace fs = std::filesystem;
 
-        const fs::path resourceDir = fs::path(TITANIUM_RESOURCE_DIR) / "triangle.hlsl";
+        const fs::path resourceDir = fs::path(TITANIUM_RESOURCE_DIR) / "Shaders/triangle.hlsl";
         const std::vector<Compiler::ShaderEntryPoint> entryPoint = {
             Compiler::ShaderEntryPoint{.stage = Compiler::ShaderStage::Vertex,
                                        .entryPoint = L"VSMain"sv,

@@ -29,13 +29,13 @@ namespace Ti::Rendering
            {
                // TODO push on rhi thread record
                const bool success =
-                   m_set.declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                   m_set.declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0)
+                       .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 1)
                        .setName(nameString)
                        .build();
 
-                using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-                m_set.write<TiRHI::DescriptorSet::SampledTexture>(
-                    0, SampledTextureValues{{&texture->getRhiTexture(), &sampler}});
+                m_set.write<TiRHI::DescriptorSet::SampledImage>(0, {&texture->getRhiTexture()})
+                    .write<TiRHI::DescriptorSet::SamplerBinding>(1, {&sampler});
                 
                 if (!success)
                 {

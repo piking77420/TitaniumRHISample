@@ -53,7 +53,7 @@ protected:
 
     void setupTexture()
     {
-        Ti::Assets::Image image(fs::path(TITANIUM_RESOURCE_DIR) / "DiamondOre.png");
+        Ti::Assets::Image image(fs::path(TITANIUM_RESOURCE_DIR) / "Texture/DiamondOre.png");
         Ti::Assets::Image::ImageLoaded load = image.load();
 
         if (!image || !load.data)
@@ -108,7 +108,7 @@ protected:
 
     void setupPipeline()
     {
-        const fs::path resourceDir = fs::path(TITANIUM_RESOURCE_DIR) / "triangleTextured.hlsl";
+        const fs::path resourceDir = fs::path(TITANIUM_RESOURCE_DIR) / "Shaders/triangleTextured.hlsl";
         const std::vector<Compiler::ShaderEntryPoint> entryPoint = {
             Compiler::ShaderEntryPoint{.stage = Compiler::ShaderStage::Vertex,
                                        .entryPoint = L"VSMain"sv,
@@ -124,7 +124,7 @@ protected:
 
         if (!m_cubePipeline.setName("Base Pipeline")
                  .setDescriptorSetLayoutEntries(
-                     std::array{TiRHI::GraphicPipeline::DescriptorSetLayoutEntry{m_cubeSet.getBindingsLayout(), 0}})
+                     std::array{m_cubeSet.asEntry(0)})
                  .setRenderPassDescritptor(&getSwapChain().getRenderPassDescriptor())
                  .build())
         {
@@ -135,7 +135,8 @@ protected:
     void setupDescriptorSet()
     {
         const bool success =
-            m_cubeSet.declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+            m_cubeSet.declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0)
+                .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 1)
                 .setName("Texture Descriptor Set")
                 .build();
 
@@ -144,9 +145,8 @@ protected:
             TI_LOG_FATAL(Rendering, "Failed to build texture descriptor set");
         }
 
-        using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-        m_cubeSet.write<TiRHI::DescriptorSet::SampledTexture>(
-            0, SampledTextureValues{{&m_texture, &m_samplerNearestRepeat}});
+        m_cubeSet.write<TiRHI::DescriptorSet::SampledImage>(0, {&m_texture})
+            .write<TiRHI::DescriptorSet::SamplerBinding>(1, {&m_samplerNearestRepeat});
     }
 
     void onUpdate() final

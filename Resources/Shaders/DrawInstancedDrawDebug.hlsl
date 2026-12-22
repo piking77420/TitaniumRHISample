@@ -14,14 +14,7 @@ struct VSInput
 };
 
 
-#if defined(DIRECT_X12)
-#define PUSH_CONSTANT_BINDING(registerIndex, spaceIndex) register(b##registerIndex, space##spaceIndex)
-#define EXPAND_PUSH_CONSTANT_BINDING(registerIndex, spaceIndex) PUSH_CONSTANT_BINDING(registerIndex, spaceIndex)
-ConstantBuffer<PushConstants> pushConstants
-    : EXPAND_PUSH_CONSTANT_BINDING(PUSH_CONSTANT_REGISTER, PUSH_CONSTANT_SPACE);
-#else
-[[vk::push_constant]] PushConstants pushConstants;
-#endif
+#include "PushConstants.hlsl"
 
 float4 VSMain(VSInput input) : SV_POSITION
 {

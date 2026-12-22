@@ -32,7 +32,8 @@ namespace Ti::Common
                 [this](Rendering::RhiThread& thread)
                 {
                     const bool success = m_viewConstantBuffer.setName("ViewConstantBuffer")
-                                             .setUpdateMode(TiRHI::BufferUpdateMode::Dynamic)
+                                             .setMemory(TiRHI::BufferMemory::HostVisible)
+                                             .setFrameMode(TiRHI::BufferFrameMode::PerFrame)
                                              .setUsage(TiRHI::BufferUsage::Constant)
                                              .setSize(getDevice().alignConstantBuffer(sizeof(m_viewBuffer)))
                                              .build();
@@ -68,12 +69,12 @@ namespace Ti::Common
                     }
 
                     success = m_missingTextureSet
-                                  .declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                                  .declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0)
+                                  .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 1)
                                   .setName("MissingTexture Set")
                                   .build();
-                    using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-                    m_missingTextureSet.write<TiRHI::DescriptorSet::SampledTexture>(
-                        0, SampledTextureValues{{&m_misingTexture, &m_samplerNearestRepeat->getRhiSampler()}});
+                    m_missingTextureSet.write<TiRHI::DescriptorSet::SampledImage>(0, {&m_misingTexture})
+                        .write<TiRHI::DescriptorSet::SamplerBinding>(1, {&m_samplerNearestRepeat->getRhiSampler()});
 
                     if (!success)
                     {
@@ -137,12 +138,12 @@ namespace Ti::Common
                 m_sceneViewDescriptorSet = TiRHI::DescriptorSet{getDevice()};
                 const bool descriptorSetBuilt =
                     m_sceneViewDescriptorSet
-                        .declare<TiRHI::DescriptorSet::SampledTexture>(TiRHI::ShaderStageFlags::Pixel, 0)
+                        .declare<TiRHI::DescriptorSet::SampledImage>(TiRHI::ShaderStageFlags::Pixel, 0)
+                        .declare<TiRHI::DescriptorSet::SamplerBinding>(TiRHI::ShaderStageFlags::Pixel, 1)
                         .setName("SceneViewDescriptorSet")
                         .build();
-                using SampledTextureValues = TiRHI::DescriptorSet::SampledTexture::ValueType;
-                m_sceneViewDescriptorSet.write<TiRHI::DescriptorSet::SampledTexture>(
-                    0, SampledTextureValues{{&m_sceneViewTexture, &m_samplerNearestClamp->getRhiSampler()}});
+                m_sceneViewDescriptorSet.write<TiRHI::DescriptorSet::SampledImage>(0, {&m_sceneViewTexture})
+                    .write<TiRHI::DescriptorSet::SamplerBinding>(1, {&m_samplerNearestClamp->getRhiSampler()});
                 if (!descriptorSetBuilt)
                 {
                     TI_LOG_FATAL(Rendering, "Failed to build {}", m_sceneViewDescriptorSet.getName());

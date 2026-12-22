@@ -1,4 +1,5 @@
 #include <Rendering/GeometryManager.hpp>
+#include <Rendering/Mesh.hpp>
 #include <Rendering/RhiThread.hpp>
 #include <Core/Log.hpp>
 
@@ -20,7 +21,8 @@ namespace Ti::Rendering
                 {
                     allocator.getRhiBuffer()
                         .setName(name)
-                        .setUpdateMode(TiRHI::BufferUpdateMode::Static)
+                        .setMemory(TiRHI::BufferMemory::DeviceLocal)
+                        .setFrameMode(TiRHI::BufferFrameMode::Single)
                         .setUsage(usage | Usage::CopyDestination);
 
                     if (!allocator.build())
@@ -29,6 +31,8 @@ namespace Ti::Rendering
 
                 buildBuffer(m_vertexBufferAllocator, "GeometryManager VertexBuffer", Usage::Vertex | Usage::Raw);
                 buildBuffer(m_indexBufferAllocator, "GeometryManager IndexBuffer", Usage::Index | Usage::Raw);
+                m_meshSectionAllocator.getRhiBuffer().setStructureStride(sizeof(MeshSection));
+                m_meshNodeAllocator.getRhiBuffer().setStructureStride(sizeof(MeshNode));
                 buildBuffer(m_meshSectionAllocator, "GeometryManager MeshSections", Usage::Structured);
                 buildBuffer(m_meshNodeAllocator, "GeometryManager MeshNodes", Usage::Structured);
                 buildBuffer(m_indirectBufferAllocator, "GeometryManager IndirectBuffer", Usage::Indirect);

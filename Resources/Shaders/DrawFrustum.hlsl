@@ -7,11 +7,7 @@ struct PushConstants
     float3 color;
 };
 
-#if defined(DIRECT_X12)
-ConstantBuffer<PushConstants> pushConstants : register(PUSH_CONSTANT_REGISTER, PUSH_CONSTANT_SPACE);
-#else
-[[vk::push_constant]] PushConstants pushConstants;
-#endif
+#include "PushConstants.hlsl"
 
 struct VSOutput
 {

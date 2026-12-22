@@ -1,40 +1,24 @@
 
-#include "mesh.hlsl"
 #include "ViewBuffer.hlsl"
 
-#if defined(DRAW_INDIRECT_EXAMPLE_BINDLESS) 
-
-struct PushConstants
+StructuredBuffer<float4x4> worldMatrices : register(t0, space2);
+SamplerState colorSampler : register(s1, space1);
+#if defined(DRAW_INDIRECT_EXAMPLE_BINDLESS)
+struct DrawInstance
 {
-    float4x4 model;
+    uint textureIndex;
 };
-
-struct Material
-{
-    uint albedoTextureIndex;
-};
-StructuredBuffer<Material> MaterialBuffer : register(t1, space1);
-
-Texture2D<float4> colorTextures[] : register(t0, space1);
-SamplerState colorSamplers[] : register(s0, space1);
-
+StructuredBuffer<DrawInstance> instances : register(t1, space2);
+Texture2D<float4> colorTextures[MAX_TEXTURES] : register(t0, space1);
 #else
-
 Texture2D<float4> colorTexture : register(t0, space1);
-SamplerState colorSampler : register(s0, space1);
 
 struct PushConstants
 {
-    float4x4 model;
-    uint meshNodeIndex;
+    uint matrixIndex;
 };
 
-#endif
-
-#if defined(DIRECT_X12)
-ConstantBuffer<PushConstants> pushConstants : register(PUSH_CONSTANT_REGISTER, PUSH_CONSTANT_SPACE);
-#else
-[[vk::push_constant]] PushConstants pushConstants;
+#include "PushConstants.hlsl"
 #endif
 
 struct VSInput
@@ -42,10 +26,6 @@ struct VSInput
     float3 position : TEXCOORD0;
     float3 normal : TEXCOORD1;
     float2 uv : TEXCOORD2;
-#if defined(DRAW_INDIRECT_EXAMPLE_BINDLESS)
-    [[vk::builtin("DrawIndex")]]
-    uint drawIndex : DRAW_INDEX;
-#endif
 };
 
 struct VSOutput
@@ -57,18 +37,23 @@ struct VSOutput
 #endif
 };
 
+#if !defined(DRAW_INDIRECT_EXAMPLE_BINDLESS)
 VSOutput VSMain(VSInput input)
+#elif defined(VULKAN)
+VSOutput VSMain(VSInput input, [[vk::builtin("DrawIndex")]] uint drawIndex : DRAW_INDEX)
+#else
+VSOutput VSMain(VSInput input, uint drawIndex : SV_StartInstanceLocation)
+#endif
 {
     VSOutput output;
 
 #if defined(DRAW_INDIRECT_EXAMPLE_BINDLESS)
-    const MeshNode node = MeshNodeBuffer[input.drawIndex];
-    output.materialIndex = node.materialIndex;
+    const uint matrixIndex = drawIndex;
+    output.materialIndex = instances[drawIndex].textureIndex;
 #else
-    const MeshNode node = MeshNodeBuffer[pushConstants.meshNodeIndex];
+    const uint matrixIndex = pushConstants.matrixIndex;
 #endif
-
-    output.position = mul(viewProjection, mul(pushConstants.model, mul(node.modelMatrixL, float4(input.position, 1.0f))));
+    output.position = mul(viewProjection, mul(worldMatrices[matrixIndex], float4(input.position, 1.0f)));
     output.uv = input.uv;
 
     return output;
@@ -77,8 +62,8 @@ VSOutput VSMain(VSInput input)
 float4 PSMain(VSOutput input) : SV_TARGET0
 {
 #if defined(DRAW_INDIRECT_EXAMPLE_BINDLESS)
-    const uint albedo = NonUniformResourceIndex(MaterialBuffer[input.materialIndex].albedoTextureIndex);
-    return colorTextures[albedo].Sample(colorSamplers[albedo], input.uv);
+    const uint albedo = NonUniformResourceIndex(input.materialIndex);
+    return colorTextures[albedo].Sample(colorSampler, input.uv);
 #else
     return colorTexture.Sample(colorSampler, input.uv);
 #endif
